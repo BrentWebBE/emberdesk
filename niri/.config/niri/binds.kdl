@@ -68,7 +68,7 @@ binds {
     // --- sizing ------------------------------------------------------------
     Mod+R hotkey-overlay-title="Cycle column width" { switch-preset-column-width; }
     Mod+Shift+R hotkey-overlay-title="Start/stop screen recording" { spawn-sh "~/.local/bin/emberdesk-record"; }
-    Mod+F hotkey-overlay-title="Maximize window" { maximize-window-to-edges; }
+    Mod+F hotkey-overlay-title="Maximize / restore window" { spawn-sh "~/.local/bin/emberdesk-snap maximize"; }
     // Snap floating windows (macOS/Windows style); emberdesk-snap.
     Mod+Alt+Left  hotkey-overlay-title="Snap window left"  { spawn-sh "~/.local/bin/emberdesk-snap left"; }
     Mod+Alt+Right hotkey-overlay-title="Snap window right" { spawn-sh "~/.local/bin/emberdesk-snap right"; }

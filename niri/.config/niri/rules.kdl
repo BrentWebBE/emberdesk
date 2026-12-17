@@ -6,6 +6,10 @@
 // Default size; the rules below set app-specific sizes (later rules win).
 window-rule {
     open-floating true
+    // Apps that remember "maximized" (Firefox, Chromium…) would otherwise
+    // open tiled, and tiled windows always sit below floating ones.
+    open-maximized false
+    open-maximized-to-edges false
     default-column-width { proportion 0.62; }
     default-window-height { proportion 0.78; }
 }

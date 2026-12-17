@@ -4,7 +4,8 @@
 #
 # Usage: emberdesk-snap left|right|maximize|center
 #   left / right  half the screen (between bar and dock), full height
-#   maximize      toggle maximised (fills the screen; again = back)
+#   maximize      toggle maximised (fills the work area, stays floating;
+#                 again = previous size and position)
 #   center        back to the default floating size, centred
 # A tiled window is made floating first.
 set -euo pipefail
@@ -14,19 +15,54 @@ win="$(focused)"
 [[ $win != null && -n $win ]] || exit 0
 id="$(jq -r .id <<<"$win")"
 
+# Maximize stays *floating* (niri's own maximize tiles the window, and tiled
+# windows always sit below floating ones, so clicking them can't raise them).
+# The pre-maximize geometry is kept per window id to restore it.
+state_dir="${XDG_RUNTIME_DIR:-/tmp}/emberdesk-snap"
+state="$state_dir/$id"
+win_field() { niri msg --json windows | jq -r --argjson id "$id" ".[] | select(.id == \$id) | $1"; }
+
 case ${1:-} in
-    maximize)
-        niri msg action maximize-window-to-edges --id "$id"
-        exit 0
-        ;;
-    left|right|center) ;;
+    maximize|left|right|center) ;;
     *) echo "usage: emberdesk-snap left|right|maximize|center" >&2; exit 2 ;;
 esac
 
-# Out of maximised (that's tiled) or tiled: back to floating.
-if [[ $(jq -r .is_floating <<<"$win") != true ]]; then
+# Tiled: back to floating.
+was_floating=$(jq -r .is_floating <<<"$win")
+if [[ $was_floating != true ]]; then
     niri msg action move-window-to-floating --id "$id"
 fi
+
+if [[ $1 == maximize ]]; then
+    if [[ -f $state ]]; then
+        # Restore: saved "x y w h origin_x origin_y" (positions in output
+        # coordinates; move-floating-window works in the work area, origin_*
+        # is where 0,0 of the work area landed).
+        read -r x y w h ox oy <"$state"
+        rm -f "$state"
+        if [[ $x == - ]]; then
+            exec "$0" center
+        fi
+        niri msg action set-window-width --id "$id" "$w"
+        niri msg action set-window-height --id "$id" "$h"
+        niri msg action move-floating-window --id "$id" -x "$((x - ox))" -y "$((y - oy))"
+        exit 0
+    fi
+    mkdir -p "$state_dir"
+    if [[ $was_floating == true ]]; then
+        geo="$(win_field '"\(.layout.tile_pos_in_workspace_view[0] | floor) \(.layout.tile_pos_in_workspace_view[1] | floor) \(.layout.window_size[0]) \(.layout.window_size[1])"')"
+    else
+        geo="- - - -"   # was tiled: restore = default size, centred
+    fi
+    niri msg action set-window-width --id "$id" 100%
+    niri msg action set-window-height --id "$id" 100%
+    niri msg action move-floating-window --id "$id" -x 0 -y 0
+    sleep 0.05
+    origin="$(win_field '"\(.layout.tile_pos_in_workspace_view[0] | floor) \(.layout.tile_pos_in_workspace_view[1] | floor)"')"
+    echo "$geo $origin" >"$state"
+    exit 0
+fi
+rm -f "$state"
 
 case $1 in
     center)
