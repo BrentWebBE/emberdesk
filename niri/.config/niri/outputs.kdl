@@ -1,18 +1,16 @@
-// Displays and GPU.
-
-// Internal OLED, 2880x1800 @ 120 Hz. GNOME runs this at scale 1 with
-// 1.18 text scaling; 1.25 is the closest sharp equivalent here.
-output "eDP-1" {
-    mode "2880x1800@120.000"
-    scale 1.25
-    position x=0 y=0
-}
-
-// Hybrid graphics: composite on the AMD iGPU (Radeon 880M/890M,
-// PCI 0000:66:00.0, currently renderD128). The by-path link survives
-// device-node renumbering. The RTX 5070 (0000:65:00.0) only wakes up for
-// its own outputs (HDMI / DP-1) and for apps that ask for it.
-// The NVIDIA VRAM fix lives in system/ (installed by install.sh).
-debug {
-    render-drm-device "/dev/dri/by-path/pci-0000:66:00.0-render"
-}
+// Displays.
+//
+// Nothing machine-specific here: niri picks each screen's preferred mode and
+// a sensible scale by itself. Arrange screens, set modes and scale with
+// Monique ("Displays" in the launcher); it saves to monitors.kdl, which
+// config.kdl includes before this file. A hand-written example:
+//
+// output "eDP-1" {
+//     mode "2880x1800@120.000"
+//     scale 1.25
+//     position x=0 y=0
+// }
+//
+// Hybrid graphics (NVIDIA + AMD/Intel): install.sh runs emberdesk-hwdetect,
+// which writes ~/.config/emberdesk/generated/niri-gpu.kdl so niri composites
+// on the integrated GPU. The NVIDIA VRAM fix lives in system/nvidia/.

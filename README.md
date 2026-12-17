@@ -10,9 +10,9 @@ is scoped to the niri session. The login screen can stay GDM (pick **Niri** in
 its session menu) or be switched to Emberdesk's own SDDM theme
 (`./install.sh --switch-to-sddm`, back with `--restore-gdm`).
 
-Built and tested on Arch Linux (linux-zen) on an ASUS ProArt P16 (AMD iGPU +
-NVIDIA dGPU, OLED touchscreen). A few files are specific to that hardware; see
-[Hardware-specific files](#hardware-specific-files).
+Made on an AMD + NVIDIA laptop with a touchscreen, and set up to install on
+any Arch Linux machine: hardware-specific settings are detected at install
+time (see [Hardware](#hardware)).
 
 License: **GPL-3.0-or-later** (`LICENSE`). Third-party notices: `CREDITS.md`.
 
@@ -24,6 +24,19 @@ License: **GPL-3.0-or-later** (`LICENSE`). Third-party notices: `CREDITS.md`.
 |---|---|
 | ![Desktop with icons and widgets](docs/screenshots/desktop.png) | ![Overview](docs/screenshots/overview.png) |
 | ![Power panel under the bar](docs/screenshots/panel-power.png) | ![Launcher](docs/screenshots/launcher.png) |
+
+## Requirements
+
+- **Arch Linux** (or an Arch-based distro that uses the Arch repos), up to date.
+- A **Wayland-capable GPU**: AMD, Intel, or NVIDIA with its proprietary
+  driver (`nvidia-open`/`nvidia`); hybrid laptops work too.
+- **paru** for the handful of AUR packages. If it's missing, `install.sh`
+  offers to build it (`paru-bin`) for you.
+- A normal user with `sudo`. Don't run the installer as root.
+
+Everything else (niri, Waybar, SwayNC, fonts, COSMIC apps, …) is installed by
+`install.sh`. GNOME and GDM are optional: any display manager that lists
+Wayland sessions can start **Niri**, or use Emberdesk's SDDM theme.
 
 ## Install
 
@@ -38,7 +51,7 @@ does a full `pacman -Syu` with the package list (Arch does not support partial
 upgrades; `--no-upgrade` skips that), and ends with a summary. `--dry-run`
 prints every step without changing anything.
 
-Then log out and pick **Niri** in GDM's session menu (gear icon).
+Then log out and pick **Niri** in your login screen's session menu.
 
 Stow backs up anything in the way to `~/.config-backup/emberdesk-<date>/` first.
 
@@ -60,16 +73,25 @@ Paths can be absolute, `~/…`, or relative to the repo. Run `emberdesk-theme-sy
 after changing the logo or wallpaper (and `./install.sh --switch-to-sddm` again
 for the login screen).
 
-### Hardware-specific files
+### Hardware
 
-Adjust these for your own machine:
+What `install.sh` detects or only applies where it fits:
 
-- `niri/.config/niri/outputs.kdl`: the render GPU (`render-drm-device`), the
-  internal panel and the touchscreen mapping.
-- `niri/.config/niri/input.kdl`: keyboard layouts (Belgian AZERTY + US).
-- `bin/.local/bin/emberdesk-gestures`: the touchscreen device.
-- `system/amdgpu/` (Panel Self Refresh off) and `system/nvidia/` are only
-  useful on AMD + NVIDIA hybrid laptops.
+- **GPU**: `emberdesk-hwdetect` writes `~/.config/emberdesk/generated/niri-gpu.kdl`.
+  On hybrid laptops (NVIDIA + AMD/Intel) niri composites on the integrated GPU;
+  with one GPU the file is empty. Re-run it after changing GPUs.
+- **NVIDIA**: the VRAM profile in `system/nvidia/` is installed only when
+  `nvidia-utils` is.
+- **AMD laptops**: Panel Self Refresh is turned off only on an AMD built-in
+  panel (`system/amdgpu/`, needs a reboot).
+- **Keyboard**: niri uses the system layout (`localectl set-x11-keymap be,us`
+  for example). Several layouts switch with Super+Alt+Space or the bar.
+- **Screens**: niri picks modes and scale itself; change them with Monique
+  ("Displays" in the launcher). Examples are in `outputs.kdl`.
+- **Touchscreen gestures**: `emberdesk-gestures` finds the touchscreen by
+  itself, but reading it needs the `input` group
+  (`sudo usermod -aG input $USER`, then log in again). The installer tells you
+  when a touchscreen is present.
 
 ## Layout
 
@@ -201,12 +223,13 @@ same physical position also works (right column).
 | `emberdesk-wifi`, `emberdesk-bluetooth` | wifitui / bluetui in a floating Ghostty |
 | `emberdesk-greeting`, `emberdesk-nowplaying` | Lock-screen labels |
 | `emberdesk-theme-sync` | Generates theme files from `colors.css` |
+| `emberdesk-hwdetect` | Picks the render GPU on hybrid laptops (`niri-gpu.kdl`) |
 
 ## Notes and known limitations
 
-- **GPU**: niri renders on the AMD iGPU
-  (`/dev/dri/by-path/pci-0000:66:00.0-render`). The NVIDIA application profile
-  in `system/nvidia/` stops niri holding a large VRAM buffer pool.
+- **GPU**: on hybrid laptops niri renders on the integrated GPU (see
+  [Hardware](#hardware)). The NVIDIA application profile in `system/nvidia/`
+  stops niri holding a large VRAM buffer pool.
 - **Drop-down terminal**: niri has no scratchpads. Hiding parks the window on a
   workspace that `emberdesk-dropdown` names `scratch` at runtime, always behind the
   real workspaces (a workspace declared in the config would become workspace 1).

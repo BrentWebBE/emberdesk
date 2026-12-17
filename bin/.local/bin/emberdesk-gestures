@@ -26,9 +26,6 @@ import subprocess
 import sys
 import time
 
-# The ProArt P16's panel; any other direct-touch device works as fallback.
-DEVICE_NAME = "WDHT1F01:00 2575:0E00"
-
 EDGE = 0.03          # a swipe must start this close to an edge (fraction)
 EDGE_TRAVEL = 0.06   # ...and move this far inwards
 OVERVIEW_TRAVEL = 0.30  # bottom-edge swipe this long opens the Overview
@@ -69,8 +66,8 @@ def absinfo(fd, code):
 
 
 def find_device():
-    """Path of the touchscreen: by name, else the first multitouch device
-    that isn't a touchpad or stylus."""
+    """Path of the touchscreen: the first direct-touch device that isn't a
+    stylus (touchpads are indirect, so they never match)."""
     blocks, cur = [], {}
     with open("/proc/bus/input/devices", encoding="utf-8") as fh:
         for line in fh:
@@ -89,9 +86,6 @@ def find_device():
         ev = [h for h in b.get("HHandlers", "").split() if h.startswith("event")]
         return f"/dev/input/{ev[0]}" if ev else None
 
-    for b in blocks:
-        if b.get("NName") == DEVICE_NAME:
-            return path(b)
     for b in blocks:
         name = b.get("NName", "").lower()
         prop = int(b.get("BPROP", "0") or "0", 16)

@@ -123,7 +123,23 @@ if ((EUID == 0)); then
     exit 1
 fi
 [[ -f /etc/arch-release ]] || { echo "This installer targets Arch Linux." >&2; exit 1; }
-command -v paru >/dev/null || { echo "paru is required for AUR packages." >&2; exit 1; }
+if ! command -v paru >/dev/null; then
+    # paru (AUR helper) isn't in the official repos: offer to build it once.
+    printf '  paru (AUR helper) is required for a few packages and is not installed.\n'
+    if ((dry)); then
+        info "[dry-run] would build paru-bin from the AUR"
+    elif [[ -t 0 ]] && read -rp "  Build and install paru-bin from the AUR now? [Y/n] " ans && [[ ${ans:-y} == [Yy]* ]]; then
+        sudo pacman -S --needed --noconfirm git base-devel
+        tmp="$(mktemp -d)"
+        git clone --depth 1 https://aur.archlinux.org/paru-bin.git "$tmp/paru-bin"
+        (cd "$tmp/paru-bin" && makepkg -si --noconfirm)
+        rm -rf "$tmp"
+        command -v paru >/dev/null || { echo "paru install failed." >&2; exit 1; }
+    else
+        echo "Install paru (https://github.com/Morganamilo/paru) and re-run." >&2
+        exit 1
+    fi
+fi
 info "repo:  $REPO"
 info "user:  $USER  ($HOME)"
 
@@ -241,21 +257,31 @@ if pacman -Q nvidia-utils &>/dev/null; then
     ok "NVIDIA VRAM profile for niri ($NV_DIR)"
 fi
 
-# amdgpu: Panel Self Refresh off (froze the OLED under COSMIC). amdgpu loads
-# from the initramfs (modconf hook copies /etc/modprobe.d), so rebuild it
-# when the file changes. Takes effect after a reboot.
+# amdgpu: Panel Self Refresh off. Only for AMD laptops with a built-in panel
+# (eDP), where PSR froze an OLED; elsewhere it would just cost power. amdgpu
+# loads from the initramfs (modconf hook copies /etc/modprobe.d), so rebuild
+# it when the file changes. Takes effect after a reboot.
 psr_conf=/etc/modprobe.d/emberdesk-amdgpu-no-psr.conf
-if cmp -s "$REPO/system/amdgpu/emberdesk-amdgpu-no-psr.conf" "$psr_conf"; then
-    info "$psr_conf already installed"
+amd_edp=0
+for c in /sys/class/drm/card[0-9]*-eDP-*; do
+    [[ -e $c ]] || continue
+    [[ $(basename "$(readlink -f "${c%-eDP-*}/device/driver")") == amdgpu ]] && amd_edp=1
+done
+if ((amd_edp)); then
+    if cmp -s "$REPO/system/amdgpu/emberdesk-amdgpu-no-psr.conf" "$psr_conf"; then
+        info "$psr_conf already installed"
+    else
+        run sudo install -Dm644 "$REPO/system/amdgpu/emberdesk-amdgpu-no-psr.conf" "$psr_conf"
+        run sudo mkinitcpio -P
+        warn "amdgpu PSR turned off: reboot to apply"
+    fi
+    if [[ $(cat /sys/module/amdgpu/parameters/dcdebugmask 2>/dev/null) == 16 ]]; then
+        ok "amdgpu Panel Self Refresh off (dcdebugmask=0x10, active)"
+    else
+        ok "amdgpu Panel Self Refresh off after the next reboot"
+    fi
 else
-    run sudo install -Dm644 "$REPO/system/amdgpu/emberdesk-amdgpu-no-psr.conf" "$psr_conf"
-    run sudo mkinitcpio -P
-    warn "amdgpu PSR turned off: reboot to apply"
-fi
-if [[ $(cat /sys/module/amdgpu/parameters/dcdebugmask 2>/dev/null) == 16 ]]; then
-    ok "amdgpu Panel Self Refresh off (dcdebugmask=0x10, active)"
-else
-    ok "amdgpu Panel Self Refresh off after the next reboot"
+    info "no AMD built-in panel: Panel Self Refresh fix not needed"
 fi
 
 # The COSMIC desktop session froze the display on this laptop (Dec 2026).
@@ -293,6 +319,17 @@ ok "$HOME/Pictures/Screenshots, $HOME/Videos/Recordings, $HOME/.cache/emberdesk"
 
 run "$REPO/bin/.local/bin/emberdesk-theme-sync" --no-cosmic --dir "$REPO/emberdesk-theme/.config/emberdesk"
 ok "theme files generated from colors.css"
+
+# Hardware: GPU choice for hybrid graphics (niri-gpu.kdl).
+run "$REPO/bin/.local/bin/emberdesk-hwdetect" --dir "$REPO/emberdesk-theme/.config/emberdesk"
+ok "hardware config ($("$REPO/bin/.local/bin/emberdesk-hwdetect" --print | sed -n 2p | sed 's|^// ||'))"
+
+# Touchscreen gestures read /dev/input, which needs the 'input' group.
+# Not added automatically: that group can read every input device.
+if grep -q '^B: PROP=2$' /proc/bus/input/devices 2>/dev/null &&
+    [[ " $(id -nG) " != *" input "* ]]; then
+    warn "touchscreen found: for edge/multi-finger gestures run 'sudo usermod -aG input $USER' and log in again"
+fi
 
 # COSMIC apps' theme: emberdesk-cosmic-theme is a tiny Rust tool on COSMIC's own
 # theme library (pinned to the libcosmic commit COSMIC was built with). Built

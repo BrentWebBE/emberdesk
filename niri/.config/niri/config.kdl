@@ -7,6 +7,8 @@ include "input.kdl"
 // outputs.kdl. Machine-specific: not tracked in git.
 include optional=true "monitors.kdl"
 include "outputs.kdl"
+// GPU choice for hybrid graphics (written by emberdesk-hwdetect).
+include optional=true "~/.config/emberdesk/generated/niri-gpu.kdl"
 include "layout.kdl"
 include "animations.kdl"
 include "rules.kdl"

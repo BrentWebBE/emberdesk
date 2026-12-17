@@ -1,10 +1,11 @@
-// Input devices. Keyboard: Belgian AZERTY (iso-alternate) first, US QWERTY second.
-// Switch with Super+Alt+Space or by clicking the layout in the bar.
+// Input devices. Keyboard layouts come from the system (localectl
+// set-x11-keymap ...), because the xkb section is empty. With more than one
+// layout, switch with Super+Alt+Space or by clicking the layout in the bar.
+// To override for niri only, e.g. Belgian + US:
+//     xkb { layout "be,us"; variant "iso-alternate,"; }
 input {
     keyboard {
         xkb {
-            layout "be,us"
-            variant "iso-alternate,"
         }
         repeat-delay 300
         repeat-rate 40
@@ -22,7 +23,7 @@ input {
         accel-profile "flat"
     }
 
-    // Touchscreen (WDHT1F01:00 2575:0E00) and its stylus: internal panel only.
+    // Touchscreen and stylus: map them to the built-in panel (laptops).
     touch {
         map-to-output "eDP-1"
     }
