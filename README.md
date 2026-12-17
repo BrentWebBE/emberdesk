@@ -19,7 +19,7 @@ License: **GPL-3.0-or-later** (`LICENSE`). Third-party notices: `CREDITS.md`.
 ## Install
 
 ```sh
-git clone … ~/dev/emberdesk && cd ~/dev/emberdesk
+git clone https://github.com/BrentWebBE/emberdesk.git ~/dev/emberdesk && cd ~/dev/emberdesk
 ./install.sh            # packages (pacman + paru), fonts, services, theme files
 ./install.sh --stow     # same, and link the dotfiles into $HOME
 ```
