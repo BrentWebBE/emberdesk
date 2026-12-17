@@ -9,6 +9,8 @@
     "margin-right": 8,
     "spacing": 0,
     "reload_style_on_change": true,
+    // Tooltips in the user's language, written by emberdesk-i18n-sync at login.
+    "include": ["~/.config/emberdesk/generated/waybar-i18n.jsonc"],
 
     "modules-left": ["group/brand", "niri/window"],
     "modules-center": ["mpris", "group/time"],
@@ -21,7 +23,6 @@
     },
     "custom/logo": {
         "format": " ",
-        "tooltip-format": "Overview (Super+Tab)",
         "on-click": "niri msg action toggle-overview"
     },
     "niri/workspaces": {
@@ -61,7 +62,6 @@
         "modules": ["clock", "custom/weather"]
     },
     "clock": {
-        "locale": "en_US.UTF-8",
         "format": "{:L%a %d %b  %H:%M}",
         "tooltip-format": "{:L%A %d %B %Y}",
         "on-click": "~/.local/bin/emberdesk-panel calendar",
@@ -124,7 +124,6 @@
     },
     "power-profiles-daemon": {
         "format": "{icon}",
-        "tooltip-format": "Power profile: {profile}",
         "on-click-right": "~/.local/bin/emberdesk-settings power",
         "format-icons": {
             "default": "󰗑",
@@ -152,7 +151,6 @@
     },
     "niri/language": {
         "format": "{short}",
-        "tooltip-format": "Keyboard: {long}\nClick or Super+Alt+Space to switch",
         "on-click": "niri msg action switch-layout next"
     },
     "network": {
@@ -161,9 +159,7 @@
         "format-linked": "󰈀",
         "format-disconnected": "󰤮",
         "format-icons": ["󰤯", "󰤟", "󰤢", "󰤥", "󰤨"],
-        "tooltip-format-wifi": "{essid} ({signalStrength}%)\n{ipaddr} via {ifname}",
         "tooltip-format-ethernet": "{ifname}: {ipaddr}",
-        "tooltip-format-disconnected": "Not connected",
         "on-click": "~/.local/bin/emberdesk-panel wifi",
         "on-click-right": "~/.local/bin/emberdesk-settings wifi"
     },
@@ -180,7 +176,6 @@
         "format-off": "󰂲",
         "format-disabled": "󰂲",
         "format-no-controller": "",
-        "tooltip-format": "Bluetooth: {status}",
         "tooltip-format-connected": "{device_enumerate}",
         "tooltip-format-enumerate-connected": "{device_alias}",
         "tooltip-format-enumerate-connected-battery": "{device_alias} ({device_battery_percentage}%)",
@@ -191,7 +186,6 @@
         "format": "{icon}",
         "format-muted": "󰖁",
         "format-icons": ["󰕿", "󰖀", "󰕾"],
-        "tooltip-format": "Volume {volume}%\n{node_name}",
         "on-click": "~/.local/bin/emberdesk-panel sound",
         "on-click-middle": "swayosd-client --output-volume mute-toggle",
         "on-click-right": "~/.local/bin/emberdesk-settings sound",
@@ -204,9 +198,6 @@
         "format-charging": "󰂄",
         "format-plugged": "󰚥",
         "format-icons": ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"],
-        "tooltip-format": "Battery {capacity}% — {timeTo}",
-        "tooltip-format-charging": "Charging {capacity}% — {timeTo}",
-        "tooltip-format-full": "Battery full",
         "on-click": "~/.local/bin/emberdesk-panel power",
         "on-click-right": "~/.local/bin/emberdesk-settings power"
     },
@@ -234,13 +225,11 @@
 
     "custom/ssh": {
         "format": "󰣀",
-        "tooltip-format": "SSH connections",
         "on-click": "~/.local/bin/emberdesk-panel ssh"
     },
 
     "custom/power": {
         "format": "󰐥",
-        "tooltip-format": "Lock, log out, restart, shut down (Super+Esc)",
         "on-click": "~/.local/bin/emberdesk-panel system"
     }
 }

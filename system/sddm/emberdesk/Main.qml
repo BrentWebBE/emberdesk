@@ -7,6 +7,7 @@
 import QtQuick
 import QtQuick.Effects
 import QtQuick.VirtualKeyboard
+import "i18n.js" as I18n
 
 Rectangle {
     id: root
@@ -75,13 +76,18 @@ Rectangle {
     readonly property string sessionName: sessions.count > 0 && sessions.itemAt(sessionIndex)
                                           ? sessions.itemAt(sessionIndex).title : ""
 
+    // Texts follow the system language: i18n.js holds the catalogs that
+    // install.sh builds from po/ (English when there is none). Day and month
+    // names come from Qt's locale data.
+    readonly property string lang: Qt.locale().name.split("_")[0]
+    function tr(text) {
+        var cat = I18n.catalogs[lang]
+        return cat && cat[text] ? cat[text] : text
+    }
     function greeting() {
         var h = now.getHours()
-        return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"
+        return tr(h < 12 ? "Good morning, %s" : h < 18 ? "Good afternoon, %s" : "Good evening, %s")
     }
-    readonly property var days: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-    readonly property var months: ["January", "February", "March", "April", "May", "June", "July",
-                                   "August", "September", "October", "November", "December"]
 
     function login() {
         if (busy || userName === "")
@@ -157,7 +163,7 @@ Rectangle {
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: root.days[root.now.getDay()] + ", " + root.now.getDate() + " " + root.months[root.now.getMonth()]
+                text: root.now.toLocaleDateString(Qt.locale(), "dddd d MMMM")
                 color: root.ink2
                 font { family: root.uiFont; pixelSize: 19; weight: Font.Medium }
             }
@@ -241,7 +247,7 @@ Rectangle {
                 Text {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
-                    text: root.greeting() + ", " + root.firstName
+                    text: root.greeting().replace("%s", root.firstName)
                     color: root.ink
                     font { family: root.uiFont; pixelSize: 20; weight: Font.DemiBold }
                 }
@@ -274,7 +280,7 @@ Rectangle {
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: password.text === "" && !password.inputMethodComposing
-                            text: root.busy ? (root.faceLogin ? "Look at the camera…" : "Signing in…") : "Password"
+                            text: root.busy ? (root.faceLogin ? root.tr("Look at the camera…") : root.tr("Signing in…")) : root.tr("Password")
                             color: root.muted
                             font { family: root.uiFont; pixelSize: 15 }
                         }
@@ -313,9 +319,9 @@ Rectangle {
                     wrapMode: Text.WordWrap
                     font { family: root.uiFont; pixelSize: 13 }
                     color: root.failed || keyboard.capsLock ? root.accentHover : root.muted
-                    text: root.failed ? "Sign-in failed. Please try again."
-                        : keyboard.capsLock ? "Caps Lock is on"
-                        : root.faceLogin ? "Press Enter for face sign-in, or type your password"
+                    text: root.failed ? root.tr("Sign-in failed. Please try again.")
+                        : keyboard.capsLock ? root.tr("Caps Lock is on")
+                        : root.faceLogin ? root.tr("Press Enter for face sign-in, or type your password")
                         : " "
                 }
             }
@@ -393,7 +399,7 @@ Rectangle {
             spacing: 6
             IconButton {
                 glyph: "󰌌"
-                tip: "On-screen keyboard"
+                tip: root.tr("On-screen keyboard")
                 active: root.keyboardWanted
                 onClicked: {
                     root.keyboardWanted = !root.keyboardWanted
@@ -404,13 +410,13 @@ Rectangle {
             IconButton {
                 label: keyboard.layouts.length > 0 ? keyboard.layouts[keyboard.currentLayout].shortName.toUpperCase() : ""
                 visible: label !== ""
-                tip: "Keyboard layout"
+                tip: root.tr("Keyboard layout")
                 onClicked: if (keyboard.layouts.length > 1) keyboard.currentLayout = (keyboard.currentLayout + 1) % keyboard.layouts.length
             }
             Item { width: 10; height: 1 }
-            IconButton { glyph: "󰒲"; tip: "Suspend"; visible: sddm.canSuspend; onClicked: sddm.suspend() }
-            IconButton { glyph: "󰜉"; tip: "Restart"; visible: sddm.canReboot; onClicked: sddm.reboot() }
-            IconButton { glyph: "󰐥"; tip: "Shut down"; visible: sddm.canPowerOff; onClicked: sddm.powerOff() }
+            IconButton { glyph: "󰒲"; tip: root.tr("Suspend"); visible: sddm.canSuspend; onClicked: sddm.suspend() }
+            IconButton { glyph: "󰜉"; tip: root.tr("Restart"); visible: sddm.canReboot; onClicked: sddm.reboot() }
+            IconButton { glyph: "󰐥"; tip: root.tr("Shut down"); visible: sddm.canPowerOff; onClicked: sddm.powerOff() }
         }
     }
 

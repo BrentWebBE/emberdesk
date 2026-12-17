@@ -1,10 +1,13 @@
 [Desktop Entry]
 Type=Application
 Name=Settings
+Name[nl]=Instellingen
 Comment=Emberdesk settings
+Comment[nl]=Emberdesk-instellingen
 Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings"
 Icon=org.gnome.Settings
 Keywords=settings;preferences;system;cosmic;
+Keywords[nl]=instellingen;voorkeuren;systeem;
 Categories=Settings;
 OnlyShowIn=niri;
 StartupNotify=false

@@ -6,8 +6,10 @@
 #        emberdesk-record --stop     stop if running
 #        emberdesk-record --status   Waybar JSON (red dot while recording)
 set -uo pipefail
+# shellcheck source=/dev/null
+. "$(dirname "$(readlink -f "$0")")/../share/emberdesk/i18n.sh"
 
-DIR="$HOME/Videos/Recordings"
+DIR="$(xdg-user-dir VIDEOS 2>/dev/null || echo "$HOME/Videos")/Recordings"
 STATE="${XDG_RUNTIME_DIR:-/tmp}/emberdesk-record.path"
 WAYBAR_SIGNAL=8
 
@@ -22,7 +24,7 @@ stop() {
     file="$(cat "$STATE" 2>/dev/null || true)"
     rm -f "$STATE"
     refresh_bar
-    notify-send -a "Screen recording" -i media-record "Recording saved" "${file/#$HOME/\~}"
+    notify-send -a "$(_t 'Screen recording')" -i media-record "$(_t 'Recording saved')" "${file/#$HOME/\~}"
 }
 
 start() {
@@ -38,10 +40,11 @@ start() {
     sleep 0.3
     refresh_bar
     if running; then
-        notify-send -a "Screen recording" -i media-record -t 2000 "Recording started" "Super+Shift+R or click the red dot to stop"
+        notify-send -a "$(_t 'Screen recording')" -i media-record -t 2000 "$(_t 'Recording started')" \
+            "$(_t 'Super+Shift+R or click the red dot to stop')"
     else
         rm -f "$STATE"
-        notify-send -a "Screen recording" -u critical "Recording failed" "gpu-screen-recorder could not start"
+        notify-send -a "$(_t 'Screen recording')" -u critical "$(_t 'Recording failed')" "$(_t 'gpu-screen-recorder could not start')"
     fi
 }
 
@@ -49,7 +52,7 @@ case ${1:-} in
     --status)
         if running; then
             jq -cn --arg icon $'\U000F044B' \
-                '{text: $icon, tooltip: "Recording — click to stop", class: "recording"}'
+                --arg tip "$(_t 'Recording — click to stop')" '{text: $icon, tooltip: $tip, class: "recording"}'
         else
             echo '{"text": ""}'
         fi

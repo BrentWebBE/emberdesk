@@ -16,5 +16,7 @@ if ((${#names[@]} == 0)); then
     echo '{"text": ""}'
     exit 0
 fi
+# shellcheck source=/dev/null
+. "$(dirname "$(readlink -f "$0")")/../share/emberdesk/i18n.sh"
 jq -cn --arg icon $'\U000F0582' --arg list "$(printf '%s\n' "${names[@]}")" \
-    '{text: $icon, tooltip: "VPN active\n\($list)", class: "vpn"}'
+    --arg head "$(_t 'VPN active')" '{text: $icon, tooltip: "\($head)\n\($list)", class: "vpn"}'

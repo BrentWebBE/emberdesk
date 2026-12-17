@@ -19,9 +19,12 @@ fi
 
 list="$(printf '%s\n%s\n' "$repo" "$aur" | sed '/^$/d' | head -n 25 | awk '{print $1 "  " $2 " → " $4}')"
 ((total > 25)) && list+=$'\n…'
-jq -cn --arg icon $'\U000F03D7' --argjson total "$total" --argjson nr "$nr" \
-    --argjson na "$na" --arg list "$list" '{
+# shellcheck source=/dev/null
+. "$(dirname "$(readlink -f "$0")")/../share/emberdesk/i18n.sh"
+head="$(_t '%s updates (%s repo, %s AUR)' "$total" "$nr" "$na")"
+jq -cn --arg icon $'\U000F03D7' --arg head "$head" --arg list "$list" \
+    --arg click "$(_t 'Click to update')" '{
       text: $icon,
-      tooltip: "\($total) updates (\($nr) repo, \($na) AUR)\n\n\($list)\n\nClick to update",
+      tooltip: "\($head)\n\n\($list)\n\n\($click)",
       class: "pending"
     }'

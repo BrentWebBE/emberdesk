@@ -1,10 +1,13 @@
 [Desktop Entry]
 Type=Application
 Name=Wi-Fi
+Name[nl]=Wifi
 Comment=Emberdesk settings
+Comment[nl]=Emberdesk-instellingen
 Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings wifi"
 Icon=network-wireless
 Keywords=wifi;wlan;wireless;internet;network;
+Keywords[nl]=wifi;wlan;draadloos;internet;netwerk;
 Categories=Settings;
 OnlyShowIn=niri;
 StartupNotify=false

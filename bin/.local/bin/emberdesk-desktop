@@ -40,6 +40,7 @@ if _rest:
 else:
     os.environ.pop("LD_PRELOAD", None)
 
+import gettext  # noqa: E402
 import json  # noqa: E402
 import shutil  # noqa: E402
 import time  # noqa: E402
@@ -53,6 +54,11 @@ gi.require_version("Pango", "1.0")
 gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
 from gi.repository import Gtk4LayerShell as Layer  # noqa: E402
+
+# Translations: ~/.local/share/locale/<lang>/LC_MESSAGES/emberdesk.mo (built
+# from po/ by install.sh); the language follows LANGUAGE / LC_MESSAGES / LANG.
+_t = gettext.translation("emberdesk", os.path.expanduser("~/.local/share/locale"), fallback=True)
+_, ngettext = _t.gettext, _t.ngettext
 try:
     gi.require_version("GioUnix", "2.0")
     from gi.repository.GioUnix import DesktopAppInfo  # noqa: E402
@@ -398,15 +404,16 @@ class Icons:
             section.append(label, f"icon.{name}")
 
         main = Gio.Menu()
-        add(main, f"Open {len(infos)} items" if many else "Open", "open",
+        add(main, ngettext("Open {n} items", "Open {n} items", len(infos)).format(n=len(infos)) if many else _("Open"), "open",
             lambda: [self.open_info(i) for i in infos])
-        add(main, "Show in Files", "show", lambda: self.show_in_files(infos[0]))
+        add(main, _("Show in Files"), "show", lambda: self.show_in_files(infos[0]))
         menu.append_section(None, main)
         edit = Gio.Menu()
         if not many:
-            add(edit, "Rename…", "rename", lambda: self.rename(infos[0], widget))
-        add(edit, "Copy path", "path", lambda: self.copy_paths(infos))
-        add(edit, f"Move {len(infos)} items to Trash" if many else "Move to Trash", "trash",
+            add(edit, _("Rename…"), "rename", lambda: self.rename(infos[0], widget))
+        add(edit, _("Copy path"), "path", lambda: self.copy_paths(infos))
+        add(edit, ngettext("Move {n} items to Trash", "Move {n} items to Trash", len(infos)).format(n=len(infos))
+            if many else _("Move to Trash"), "trash",
             lambda: self.trash(infos))
         menu.append_section(None, edit)
         self.shell.popup(menu, acts, "icon", widget, x, y)
@@ -427,7 +434,7 @@ class Icons:
                 print(f"emberdesk-desktop: trash {i.get_name()}: {err.message}", file=sys.stderr)
 
     def rename(self, info, anchor):
-        self.shell.ask_name(anchor, "Rename", self.display_name(info) if not self.app_of(info)
+        self.shell.ask_name(anchor, _("Rename"), self.display_name(info) if not self.app_of(info)
                             else info.get_name(),
                             lambda new: self._do_rename(info, new))
 
@@ -447,7 +454,7 @@ class Icons:
                     os.makedirs(path, exist_ok=False)
                 except OSError as err:
                     print(f"emberdesk-desktop: new folder: {err}", file=sys.stderr)
-        self.shell.ask_name(anchor, "New folder", "New folder", make)
+        self.shell.ask_name(anchor, _("New folder"), _("New folder"), make)
 
     def key(self, keyval, state):
         ctrl = state & Gdk.ModifierType.CONTROL_MASK
@@ -524,7 +531,7 @@ class Widgets:
         row.append(icon)
         row.append(temp)
         desc, extra = lab("", "w-sub"), lab("", "w-dim")
-        place = lab("Weather", "w-dim")
+        place = lab(_("Weather"), "w-dim")
         card.append(place)
         card.append(row)
         card.append(desc)
@@ -553,13 +560,14 @@ class Widgets:
             try:
                 area = (emberdesk_setting("EMBERDESK_LOCATION")
                         or data["nearest_area"][0]["areaName"][0]["value"])
-                place.set_text(f"Weather · {area}")
+                place.set_text(_("Weather · {place}").format(place=area))
             except (KeyError, IndexError, TypeError):
-                place.set_text("Weather")
+                place.set_text(_("Weather"))
             if len(w) > 1:
-                extra.set_text(f"Feels like {c['FeelsLikeC']}°\n"
-                               f"Today {w[0]['mintempC']}–{w[0]['maxtempC']}° · "
-                               f"Tomorrow {w[1]['mintempC']}–{w[1]['maxtempC']}°")
+                extra.set_text(_("Feels like {t}°").format(t=c['FeelsLikeC']) + "\n"
+                               + _("Today {lo}–{hi}°").format(lo=w[0]['mintempC'], hi=w[0]['maxtempC'])
+                               + " · "
+                               + _("Tomorrow {lo}–{hi}°").format(lo=w[1]['mintempC'], hi=w[1]['maxtempC']))
             card.set_visible(True)
         self.updaters.append(upd)
 
@@ -590,7 +598,7 @@ class Widgets:
             b.connect("clicked", lambda *_, c=cmd: detach(["playerctl", c]))
             row.append(b)
             buttons[key] = b
-        card.append(lab("Now playing", "w-dim"))
+        card.append(lab(_("Now playing"), "w-dim"))
         card.append(title)
         card.append(artist)
         card.append(row)
@@ -608,9 +616,9 @@ class Widgets:
         self.updaters.append(upd)
 
     def _w_system(self, card):
-        card.append(lab("System", "w-dim"))
+        card.append(lab(_("System"), "w-dim"))
         rows = {}
-        for key, name in (("bat", "Battery"), ("cpu", "CPU"), ("mem", "Memory"), ("disk", "Disk")):
+        for key, name in (("bat", _("Battery")), ("cpu", _("CPU")), ("mem", _("Memory")), ("disk", _("Disk"))):
             line = Gtk.Box(spacing=8)
             n = lab(name, "w-sub")
             n.set_size_request(70, -1)
@@ -778,21 +786,21 @@ class Desktop:
 
         files = Gio.Menu()
         if self.icons:
-            add(files, "New folder…", "newfolder", lambda: self.icons.new_folder(self.base))
-        add(files, "Open Desktop in Files", "files",
+            add(files, _("New folder…"), "newfolder", lambda: self.icons.new_folder(self.base))
+        add(files, _("Open Desktop in Files"), "files",
             lambda: detach(["cosmic-files", DESKTOP] if shutil.which("cosmic-files") else ["xdg-open", DESKTOP]))
-        add(files, "Open Terminal here", "term", lambda: detach(["ghostty", f"--working-directory={DESKTOP}"]))
+        add(files, _("Open Terminal here"), "term", lambda: detach(["ghostty", f"--working-directory={DESKTOP}"]))
         menu.append_section(None, files)
         look = Gio.Menu()
-        add(look, "Change wallpaper…", "wall", self.shell.pick_wallpaper)
+        add(look, _("Change wallpaper…"), "wall", self.shell.pick_wallpaper)
         cfg = self.shell.cfg
-        add(look, "Hide widgets" if cfg.get("widgets") else "Show widgets", "widgets", self.shell.toggle_widgets)
-        add(look, "Hide desktop icons" if cfg.get("icons", True) else "Show desktop icons", "icons",
+        add(look, _("Hide widgets") if cfg.get("widgets") else _("Show widgets"), "widgets", self.shell.toggle_widgets)
+        add(look, _("Hide desktop icons") if cfg.get("icons", True) else _("Show desktop icons"), "icons",
             self.shell.toggle_icons)
         menu.append_section(None, look)
         sys_ = Gio.Menu()
-        add(sys_, "Display settings…", "displays", lambda: detach([os.path.join(BIN, "emberdesk-settings"), "displays"]))
-        add(sys_, "Settings…", "settings", lambda: detach([os.path.join(BIN, "emberdesk-settings")]))
+        add(sys_, _("Display settings…"), "displays", lambda: detach([os.path.join(BIN, "emberdesk-settings"), "displays"]))
+        add(sys_, _("Settings…"), "settings", lambda: detach([os.path.join(BIN, "emberdesk-settings")]))
         menu.append_section(None, sys_)
         self.shell.popup(menu, acts, "bg", self.base, x, y)
 
@@ -866,9 +874,9 @@ class Shell:
         self.rebuild_primary()
 
     def pick_wallpaper(self):
-        dialog = Gtk.FileDialog(title="Choose a wallpaper")
+        dialog = Gtk.FileDialog(title=_("Choose a wallpaper"))
         filt = Gtk.FileFilter()
-        filt.set_name("Images")
+        filt.set_name(_("Images"))
         filt.add_mime_type("image/*")
         store = Gio.ListStore.new(Gtk.FileFilter)
         store.append(filt)
@@ -916,7 +924,7 @@ class Shell:
         pop.connect("closed", lambda p: GLib.idle_add(p.unparent))
         pop.popup()
         entry.grab_focus()
-        stem, _ = os.path.splitext(initial)
+        stem, __ = os.path.splitext(initial)
         entry.select_region(0, len(stem) if stem else -1)
 
 

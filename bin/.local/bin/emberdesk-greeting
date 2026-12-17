@@ -13,10 +13,13 @@ if [[ -z $name ]]; then
     name="${name:-$USER}"
 fi
 hour=$(date +%-H)
+# shellcheck source=/dev/null
+. "$(dirname "$(readlink -f "$0")")/../share/emberdesk/i18n.sh"
 if ((hour >= 5 && hour < 12)); then
-    echo "Good morning, $name"
+    _t 'Good morning, %s' "$name"
 elif ((hour >= 12 && hour < 18)); then
-    echo "Good afternoon, $name"
+    _t 'Good afternoon, %s' "$name"
 else
-    echo "Good evening, $name"
+    _t 'Good evening, %s' "$name"
 fi
+echo

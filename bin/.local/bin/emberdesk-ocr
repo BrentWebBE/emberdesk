@@ -2,11 +2,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # emberdesk-ocr: select an area, recognise text (Dutch + English) to clipboard.
 set -euo pipefail
+# shellcheck source=/dev/null
+. "$(dirname "$(readlink -f "$0")")/../share/emberdesk/i18n.sh"
+
+# Recognise English plus the UI language, when its tesseract data is installed.
+declare -A TESS=([nl]=nld [de]=deu [fr]=fra [es]=spa [it]=ita [pt]=por [pl]=pol [sv]=swe
+    [da]=dan [nb]=nor [no]=nor [fi]=fin [cs]=ces [tr]=tur [ru]=rus [uk]=ukr [ja]=jpn
+    [zh]=chi_sim [ko]=kor [el]=ell [hu]=hun [ro]=ron)
+langs=eng
+code=${TESS[$(lang2)]:-}
+if [[ -n $code ]] && grep -qx "$code" < <(tesseract --list-langs 2>/dev/null); then
+    langs="$code+eng"
+fi
 geom="$(slurp -d -b '#1a171766' -c '#ec5b59' -w 1)" || exit 0
-text="$(grim -g "$geom" -t png - | tesseract stdin stdout -l nld+eng --psm 6 2>/dev/null | sed -e 's/[[:space:]]*$//' -e '/^$/N;/^\n$/D')"
+text="$(grim -g "$geom" -t png - | tesseract stdin stdout -l "$langs" --psm 6 2>/dev/null | sed -e 's/[[:space:]]*$//' -e '/^$/N;/^\n$/D')"
 if [[ -z ${text//[[:space:]]/} ]]; then
-    notify-send -a "Text recognition" -i edit-find "No text found"
+    notify-send -a "$(_t 'Text recognition')" -i edit-find "$(_t 'No text found')"
     exit 0
 fi
 printf '%s' "$text" | wl-copy
-notify-send -a "Text recognition" -i edit-copy "Text copied" "$(head -c 160 <<<"$text")"
+notify-send -a "$(_t 'Text recognition')" -i edit-copy "$(_t 'Text copied')" "$(head -c 160 <<<"$text")"

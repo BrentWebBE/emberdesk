@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-i18n-sync: write the Waybar texts in the user's language.
+#
+# Waybar has no gettext, so its tooltips live in a generated file that
+# config.jsonc includes (~/.config/emberdesk/generated/waybar-i18n.jsonc).
+# niri runs this right before Waybar, so a language change applies at the
+# next login. Usage: emberdesk-i18n-sync [--dir DIR]
+set -euo pipefail
+# shellcheck source=/dev/null
+. "$(dirname "$(readlink -f "$0")")/../share/emberdesk/i18n.sh"
+
+dir="${XDG_CONFIG_HOME:-$HOME/.config}/emberdesk"
+[[ ${1:-} == --dir ]] && dir=$2
+mkdir -p "$dir/generated"
+
+# Waybar keeps {placeholders}: only the words around them are translated.
+jq -n \
+    --arg overview "$(_t 'Overview (Super+Tab)')" \
+    --arg profile "$(_t 'Power profile: {profile}')" \
+    --arg keyboard "$(_t 'Keyboard: {long}\nClick or Super+Alt+Space to switch')" \
+    --arg wifi "$(_t '{essid} ({signalStrength}%%)\n{ipaddr} via {ifname}')" \
+    --arg offline "$(_t 'Not connected')" \
+    --arg bt "$(_t 'Bluetooth: {status}')" \
+    --arg volume "$(_t 'Volume {volume}%%\n{node_name}')" \
+    --arg battery "$(_t 'Battery {capacity}%% — {timeTo}')" \
+    --arg charging "$(_t 'Charging {capacity}%% — {timeTo}')" \
+    --arg full "$(_t 'Battery full')" \
+    --arg ssh "$(_t 'SSH connections')" \
+    --arg power "$(_t 'Lock, log out, restart, shut down (Super+Esc)')" '
+def nl: gsub("\\\\n"; "\n");
+{
+  "custom/logo": {"tooltip-format": $overview},
+  "power-profiles-daemon": {"tooltip-format": $profile},
+  "niri/language": {"tooltip-format": ($keyboard | nl)},
+  "network": {"tooltip-format-wifi": ($wifi | nl), "tooltip-format-disconnected": $offline},
+  "bluetooth": {"tooltip-format": $bt},
+  "wireplumber": {"tooltip-format": ($volume | nl)},
+  "battery": {"tooltip-format": $battery, "tooltip-format-charging": $charging,
+              "tooltip-format-full": $full},
+  "custom/ssh": {"tooltip-format": $ssh},
+  "custom/power": {"tooltip-format": $power}
+}' >"$dir/generated/waybar-i18n.jsonc.tmp"
+mv -f "$dir/generated/waybar-i18n.jsonc.tmp" "$dir/generated/waybar-i18n.jsonc"

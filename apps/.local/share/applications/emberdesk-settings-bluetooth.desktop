@@ -1,10 +1,13 @@
 [Desktop Entry]
 Type=Application
 Name=Bluetooth
+Name[nl]=Bluetooth
 Comment=Emberdesk settings
+Comment[nl]=Emberdesk-instellingen
 Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings bluetooth"
 Icon=bluetooth
 Keywords=bluetooth;pair;earbuds;headphones;airpods;
+Keywords[nl]=bluetooth;koppelen;oordopjes;koptelefoon;
 Categories=Settings;
 OnlyShowIn=niri;
 StartupNotify=false

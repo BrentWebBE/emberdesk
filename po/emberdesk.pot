@@ -1,0 +1,745 @@
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# This file is distributed under the same license as the emberdesk package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: emberdesk\n"
+"Report-Msgid-Bugs-To: https://github.com/BrentWebBE/emberdesk/issues\n"
+"POT-Creation-Date: 2026-12-17 17:38+0100\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: bin/.local/bin/emberdesk-desktop:407
+msgid "Open"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:407
+#, python-brace-format
+msgid "Open {n} items"
+msgid_plural "Open {n} items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: bin/.local/bin/emberdesk-desktop:409
+msgid "Show in Files"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:413
+msgid "Rename…"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:414
+msgid "Copy path"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:415
+#, python-brace-format
+msgid "Move {n} items to Trash"
+msgid_plural "Move {n} items to Trash"
+msgstr[0] ""
+msgstr[1] ""
+
+#: bin/.local/bin/emberdesk-desktop:416
+msgid "Move to Trash"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:437
+msgid "Rename"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:457
+msgid "New folder"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:534 bin/.local/bin/emberdesk-desktop:565
+msgid "Weather"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:563
+#, python-brace-format
+msgid "Weather · {place}"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:567
+#, python-brace-format
+msgid "Feels like {t}°"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:568
+#, python-brace-format
+msgid "Today {lo}–{hi}°"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:570
+#, python-brace-format
+msgid "Tomorrow {lo}–{hi}°"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:601
+msgid "Now playing"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:619 bin/.local/bin/emberdesk-panel:881
+msgid "System"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:621
+msgid "Battery"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:621
+msgid "CPU"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:621
+msgid "Disk"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:621
+msgid "Memory"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:789
+msgid "New folder…"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:790
+msgid "Open Desktop in Files"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:792
+msgid "Open Terminal here"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:795
+msgid "Change wallpaper…"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:797
+msgid "Hide widgets"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:797
+msgid "Show widgets"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:798
+msgid "Hide desktop icons"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:798
+msgid "Show desktop icons"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:802
+msgid "Display settings…"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:803 bin/.local/bin/emberdesk-panel:338
+#: bin/.local/bin/emberdesk-panel:883
+msgid "Settings…"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:877
+msgid "Choose a wallpaper"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-desktop:879
+msgid "Images"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-dock:507
+msgid "(minimized)"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-dock:512
+msgid "New window"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-dock:513
+msgid "Add to desktop"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-dock:515
+msgid "Remove from dock"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-dock:517
+msgid "Keep in dock"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-dock:520
+msgid "Minimize"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-dock:521
+#, python-brace-format
+msgid "Minimize all {n} windows"
+msgid_plural "Minimize all {n} windows"
+msgstr[0] ""
+msgstr[1] ""
+
+#: bin/.local/bin/emberdesk-dock:525
+msgid "Close"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-dock:526
+#, python-brace-format
+msgid "Close all {n} windows"
+msgid_plural "Close all {n} windows"
+msgstr[0] ""
+msgstr[1] ""
+
+#: bin/.local/bin/emberdesk-launch:133
+msgid "Search apps  ·  = calculate  ·  ? search the web"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-launch:146
+msgid "Calculator"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-launch:146
+#, python-brace-format
+msgid "Could not calculate ‘{expr}’"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-launch:150
+#, python-brace-format
+msgid "{expr}  (Enter copies)"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-launch:153
+msgid "Copied"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:406
+msgid "Wi-Fi"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:408
+msgid "Wi-Fi settings…"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:417
+msgid "Networks"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:468
+msgid "VPN"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:472 bin/.local/bin/emberdesk-panel:521
+#: bin/.local/bin/emberdesk-panel:636
+msgid "Connected"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:494
+msgid "Wi-Fi is off"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:498
+#, python-brace-format
+msgid "Connected to {network}"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:498
+msgid "Not connected"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:506
+msgid "Looking for networks…"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:521
+msgid "Saved"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:539
+#, python-brace-format
+msgid "Password for {network}"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:544 bin/.local/bin/emberdesk-panel:924
+#: bin/.local/bin/emberdesk-panel:1155 bin/.local/bin/emberdesk-panel:1172
+msgid "Cancel"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:546
+msgid "Connect"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:576
+#, python-brace-format
+msgid "Could not connect to {network}"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:582
+msgid "Bluetooth"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:584
+msgid "Bluetooth settings… (pair a new device)"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:592
+msgid "Devices"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:624
+msgid "Bluetooth is off"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:628
+msgid "No device connected"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:628
+#, python-brace-format
+msgid "{n} connected"
+msgid_plural "{n} connected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: bin/.local/bin/emberdesk-panel:633
+msgid "No paired devices yet"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:662
+msgid "Sound"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:664
+msgid "Volume mixer…"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:668
+msgid "Output"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:671
+msgid "Microphone"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:743
+msgid "Mute"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:743
+msgid "Unmute"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:762
+msgid "Power"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:764
+msgid "Power settings…"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:765
+msgid "Saver"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:766
+msgid "Balanced"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:767
+msgid "Performance"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:779
+msgid "Power profile"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:795
+msgid "Brightness"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:823
+msgid "Charging"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:823
+msgid "On battery"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:824
+msgid "Fully charged"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:824
+msgid "Plugged in, not charging"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:831
+#, python-brace-format
+msgid "{h} h {m} min"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:832
+#, python-brace-format
+msgid "{m} min"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:833
+#, python-brace-format
+msgid "full in {time}"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:833
+#, python-brace-format
+msgid "{time} left"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:897
+msgid "Lock"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:898
+msgid "Suspend"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:899
+msgid "Switch user"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:900 bin/.local/bin/emberdesk-panel:939
+msgid "Log out"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:901 bin/.local/bin/emberdesk-panel:940
+msgid "Restart"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:902 bin/.local/bin/emberdesk-panel:941
+msgid "Shut down"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:921
+msgid "Unsaved work in open apps will be lost."
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:939
+msgid "Log out?"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:940
+msgid "Restart?"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:941
+msgid "Shut down?"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:1060
+msgid "Name: only letters, digits, dot, - and _"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:1062
+#, python-brace-format
+msgid "‘{name}’ already exists"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:1065
+msgid "Address: user@host or host"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:1067
+msgid "Port: a number from 1 to 65535"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:1120
+msgid "SSH"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:1122
+msgid "Edit SSH config…"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:1127
+msgid "Add connection"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:1147
+msgid "Address"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:1147
+msgid "Name"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:1147
+msgid "Port (optional)"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:1158
+msgid "Add"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:1169
+msgid "The block is removed from ~/.ssh/config (backup: config.emberdesk-bak)."
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:1178 bin/.local/bin/emberdesk-panel:1226
+msgid "Remove"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:1211
+msgid "No connections yet. Add one with +."
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:1259
+#, python-brace-format
+msgid "Could not save: {error}"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-panel:1266
+#, python-brace-format
+msgid "Remove ‘{name}’?"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-annotate:9
+msgid "Annotation"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-clipboard:14
+msgid "No, keep it"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-clipboard:14
+msgid "Yes, clear everything"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-clipboard:16
+msgid "Clear clipboard history?"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-clipboard:20
+msgid "Clipboard cleared"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-clipboard:44
+msgid "Search clipboard  ·  Super+Shift+V clears it"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-colorpicker:11
+msgid "Colour picker"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-colorpicker:11
+msgid "Copied to the clipboard"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-emoji:13
+msgid "Emoji"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-emoji:13
+msgid "Install 'unicode-emoji' (install.sh)"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-emoji:29
+msgid "Search emoji"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-greeting:19
+#, sh-printf-format
+msgid "Good morning, %s"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-greeting:21
+#, sh-printf-format
+msgid "Good afternoon, %s"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-greeting:23
+#, sh-printf-format
+msgid "Good evening, %s"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-i18n-sync:19
+msgid "Overview (Super+Tab)"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-i18n-sync:20
+msgid "Power profile: {profile}"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-i18n-sync:21
+msgid "Keyboard: {long}\\nClick or Super+Alt+Space to switch"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-i18n-sync:22
+#, sh-printf-format
+msgid "{essid} ({signalStrength}%%)\\n{ipaddr} via {ifname}"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-i18n-sync:24
+msgid "Bluetooth: {status}"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-i18n-sync:25
+#, sh-printf-format
+msgid "Volume {volume}%%\\n{node_name}"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-i18n-sync:26
+#, sh-printf-format
+msgid "Battery {capacity}%% — {timeTo}"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-i18n-sync:27
+#, sh-printf-format
+msgid "Charging {capacity}%% — {timeTo}"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-i18n-sync:28
+msgid "Battery full"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-i18n-sync:29
+msgid "SSH connections"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-i18n-sync:30
+msgid "Lock, log out, restart, shut down (Super+Esc)"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-idle:41
+msgid "Keep awake: on"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-idle:44
+msgid "Keep awake: off"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-ocr:20
+msgid "No text found"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-ocr:20 bin/.local/bin/emberdesk-ocr:24
+msgid "Text recognition"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-ocr:24
+msgid "Text copied"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-projects:23 bin/.local/bin/emberdesk-projects:56
+#, sh-printf-format
+msgid "%s does not exist"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-projects:23 bin/.local/bin/emberdesk-projects:56
+msgid "Projects"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-projects:64
+msgid "Open project"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-record:27
+msgid "Recording saved"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-record:27 bin/.local/bin/emberdesk-record:43
+#: bin/.local/bin/emberdesk-record:47
+msgid "Screen recording"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-record:43
+msgid "Recording started"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-record:44
+msgid "Super+Shift+R or click the red dot to stop"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-record:47
+msgid "Recording failed"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-record:47
+msgid "gpu-screen-recorder could not start"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-record:55
+msgid "Recording — click to stop"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-updates:24
+#, sh-printf-format
+msgid "%s updates (%s repo, %s AUR)"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-updates:26
+msgid "Click to update"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-vpn-status:22
+msgid "VPN active"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-weather:74
+#, sh-printf-format
+msgid "%s° (feels like %s°) · humidity %s%% · wind %s km/h"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-weather:75
+#, sh-printf-format
+msgid "Today %s°–%s° · Tomorrow %s°–%s°"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-windows:12
+msgid "No open windows"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-windows:18
+msgid "workspace"
+msgstr ""
+
+#: bin/.local/bin/emberdesk-windows:26
+msgid "Search windows"
+msgstr ""
+
+#: system/sddm/emberdesk/Main.qml:283
+msgid "Look at the camera…"
+msgstr ""
+
+#: system/sddm/emberdesk/Main.qml:283
+msgid "Signing in…"
+msgstr ""
+
+#: system/sddm/emberdesk/Main.qml:283
+msgid "Password"
+msgstr ""
+
+#: system/sddm/emberdesk/Main.qml:322
+msgid "Sign-in failed. Please try again."
+msgstr ""
+
+#: system/sddm/emberdesk/Main.qml:323
+msgid "Caps Lock is on"
+msgstr ""
+
+#: system/sddm/emberdesk/Main.qml:324
+msgid "Press Enter for face sign-in, or type your password"
+msgstr ""
+
+#: system/sddm/emberdesk/Main.qml:402
+msgid "On-screen keyboard"
+msgstr ""
+
+#: system/sddm/emberdesk/Main.qml:413
+msgid "Keyboard layout"
+msgstr ""

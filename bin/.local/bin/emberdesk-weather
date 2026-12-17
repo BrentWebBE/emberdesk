@@ -10,12 +10,16 @@ set -uo pipefail
 conf="${XDG_CONFIG_HOME:-$HOME/.config}/emberdesk/settings.conf"
 # shellcheck source=/dev/null
 [[ -r $conf ]] && . "$conf"
+# shellcheck source=/dev/null
+. "$(dirname "$(readlink -f "$0")")/../share/emberdesk/i18n.sh"
+LANG2="$(lang2)"
 LOCATION="${EMBERDESK_LOCATION:-}"
 loc_url="${LOCATION// /+}"
 if [[ ${1:-} == --open ]]; then
-    exec xdg-open "https://wttr.in/${loc_url}?lang=en"
+    exec xdg-open "https://wttr.in/${loc_url}?lang=${LANG2}"
 fi
-CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/emberdesk/weather.json"
+# One cache per language: wttr.in adds lang_<xx> descriptions to the JSON.
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/emberdesk/weather-${LANG2}.json"
 MAX_AGE=1800      # refetch after 30 min
 STALE_OK=10800    # keep showing cached data up to 3 h when offline
 
@@ -26,7 +30,7 @@ age=$MAX_AGE
 
 if ((age >= MAX_AGE)); then
     tmp="$(mktemp "$CACHE.XXXXXX")"
-    if curl -fsS --max-time 8 "https://wttr.in/${loc_url}?format=j1" -o "$tmp" &&
+    if curl -fsS --max-time 8 "https://wttr.in/${loc_url}?format=j1&lang=${LANG2}" -o "$tmp" &&
         jq -e '.current_condition[0].temp_C' "$tmp" >/dev/null 2>&1; then
         mv -f "$tmp" "$CACHE"
         age=0
@@ -58,17 +62,15 @@ case $code in
     *) icon=$'\U000F0590' ;;
 esac
 
-jq -c --arg icon "$icon" --arg loc "$LOCATION" '
-  (if $loc == "" then (.nearest_area[0].areaName[0].value // "Weather") else $loc end) as $loc
-  | .current_condition[0] as $c
-  | $c.weatherDesc[0].value as $desc
-  | .weather as $w
-  | {
-      text: "\($icon)  \($c.temp_C)°",
-      tooltip: (
-        "\($loc) — \($desc)\n"
-        + "\($c.temp_C)° (feels like \($c.FeelsLikeC)°) · humidity \($c.humidity)% · wind \($c.windspeedKmph) km/h\n"
-        + "Today \($w[0].mintempC)°–\($w[0].maxtempC)° · Tomorrow \($w[1].mintempC)°–\($w[1].maxtempC)°"
-      ),
-      class: "weather"
-    }' "$CACHE"
+# Numbers from the cache, sentences from the translation catalog.
+IFS=$'\t' read -r area desc temp feels hum wind lo0 hi0 lo1 hi1 < <(jq -r --arg l "lang_${LANG2}" '
+  .current_condition[0] as $c | .weather as $w
+  | [(.nearest_area[0].areaName[0].value // ""),
+     ($c[$l][0].value // $c.weatherDesc[0].value // ""),
+     $c.temp_C, $c.FeelsLikeC, $c.humidity, $c.windspeedKmph,
+     $w[0].mintempC, $w[0].maxtempC, $w[1].mintempC, $w[1].maxtempC] | @tsv' "$CACHE")
+place="${LOCATION:-${area:-$(_t 'Weather')}}"
+tip="$place — $desc
+$(_t '%s° (feels like %s°) · humidity %s%% · wind %s km/h' "$temp" "$feels" "$hum" "$wind")
+$(_t 'Today %s°–%s° · Tomorrow %s°–%s°' "$lo0" "$hi0" "$lo1" "$hi1")"
+jq -cn --arg text "$icon  ${temp}°" --arg tip "$tip" '{text: $text, tooltip: $tip, class: "weather"}'

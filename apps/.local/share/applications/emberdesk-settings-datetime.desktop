@@ -1,10 +1,13 @@
 [Desktop Entry]
 Type=Application
 Name=Date & Time
+Name[nl]=Datum en tijd
 Comment=Emberdesk settings
+Comment[nl]=Emberdesk-instellingen
 Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings date-time"
 Icon=preferences-system-time
 Keywords=date;time;clock;timezone;
+Keywords[nl]=datum;tijd;klok;tijdzone;
 Categories=Settings;
 OnlyShowIn=niri;
 StartupNotify=false

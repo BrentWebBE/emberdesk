@@ -14,7 +14,7 @@ spawn-sh-at-startup "~/.local/bin/emberdesk-wallpaper"
 
 // Shell. niri drops the output of what it spawns, so the shell's own
 // pieces log to ~/.local/state/emberdesk/ (overwritten at each login).
-spawn-sh-at-startup "mkdir -p ~/.local/state/emberdesk; waybar >~/.local/state/emberdesk/waybar.log 2>&1"
+spawn-sh-at-startup "mkdir -p ~/.local/state/emberdesk; ~/.local/bin/emberdesk-i18n-sync; waybar >~/.local/state/emberdesk/waybar.log 2>&1"
 spawn-sh-at-startup "mkdir -p ~/.local/state/emberdesk; EMBERDESK_DOCK_DEBUG=1 ~/.local/bin/emberdesk-dock >~/.local/state/emberdesk/dock.log 2>&1"
 // Touchscreen gestures (niri has none of its own): edge swipes, 3/4 fingers.
 spawn-sh-at-startup "mkdir -p ~/.local/state/emberdesk; ~/.local/bin/emberdesk-gestures >~/.local/state/emberdesk/gestures.log 2>&1"

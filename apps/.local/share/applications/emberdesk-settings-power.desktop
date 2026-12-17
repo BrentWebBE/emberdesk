@@ -1,10 +1,13 @@
 [Desktop Entry]
 Type=Application
 Name=Power & Battery
+Name[nl]=Energie en batterij
 Comment=Emberdesk settings
+Comment[nl]=Emberdesk-instellingen
 Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings power"
 Icon=battery
 Keywords=power;battery;energy;power profile;
+Keywords[nl]=energie;batterij;stroom;energieprofiel;
 Categories=Settings;
 OnlyShowIn=niri;
 StartupNotify=false

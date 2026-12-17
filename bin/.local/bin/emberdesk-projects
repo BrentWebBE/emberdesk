@@ -8,6 +8,8 @@
 #                             menu, ~/.config/elephant/menus/emberdesk-projects.lua)
 #   emberdesk-projects open DIR   open DIR directly
 set -euo pipefail
+# shellcheck source=/dev/null
+. "$(dirname "$(readlink -f "$0")")/../share/emberdesk/i18n.sh"
 
 ROOT="${EMBERDESK_PROJECTS_DIR:-$HOME/dev}"
 # Personal settings (name, location, editor…): ~/.config/emberdesk/settings.conf
@@ -18,7 +20,7 @@ EDITOR_CMD="${EMBERDESK_EDITOR:-code}"
 
 open_project() {
     local dir=${1%/} name ws target
-    [[ -d $dir ]] || { notify-send -a Emberdesk "Projects" "$dir does not exist"; exit 1; }
+    [[ -d $dir ]] || { notify-send -a Emberdesk "$(_t 'Projects')" "$(_t '%s does not exist' "$dir")"; exit 1; }
     name=${dir##*/}
     ws="$(niri msg --json workspaces)"
 
@@ -51,7 +53,7 @@ if [[ ${1:-} == open ]]; then
     exit 0
 fi
 
-[[ -d $ROOT ]] || { notify-send -a Emberdesk "Projects" "$ROOT does not exist"; exit 1; }
+[[ -d $ROOT ]] || { notify-send -a Emberdesk "$(_t 'Projects')" "$(_t '%s does not exist' "$ROOT")"; exit 1; }
 
 # Most recently modified first; git repos get a git icon. Piped, never
 # stored: bash strings can't hold the NUL of the icon marker.
@@ -59,6 +61,6 @@ name="$(find "$ROOT" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -printf '%T@\t
     sort -rn | cut -f2 | while IFS= read -r name; do
         if [[ -d $ROOT/$name/.git ]]; then icon=git; else icon=folder; fi
         printf '%s\0icon\x1f%s,folder\n' "$name" "$icon"
-    done | fuzzel --dmenu --only-match --prompt="󰉋  " --placeholder="Project openen" || true)"
+    done | fuzzel --dmenu --only-match --prompt="󰉋  " --placeholder="$(_t 'Open project')" || true)"
 [[ -n $name && -d $ROOT/$name ]] || exit 0
 open_project "$ROOT/$name"

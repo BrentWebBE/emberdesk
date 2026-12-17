@@ -5,16 +5,19 @@
 # Usage: emberdesk-clipboard          pick an entry → clipboard
 #        emberdesk-clipboard --wipe   clear the history (asks first)
 set -euo pipefail
+# shellcheck source=/dev/null
+. "$(dirname "$(readlink -f "$0")")/../share/emberdesk/i18n.sh"
 
 THUMBS="${XDG_CACHE_HOME:-$HOME/.cache}/emberdesk/clipboard-thumbs"
 
 if [[ ${1:-} == --wipe ]]; then
-    answer="$(printf 'Nee, behouden\nJa, alles wissen\0icon\x1fedit-clear-all\n' |
-        fuzzel --dmenu --lines=2 --prompt="Klembordgeschiedenis wissen?  " || true)"
-    if [[ $answer == "Ja, alles wissen" ]]; then
+    keep="$(_t 'No, keep it')" wipe="$(_t 'Yes, clear everything')"
+    answer="$(printf '%s\n%s\0icon\x1fedit-clear-all\n' "$keep" "$wipe" |
+        fuzzel --dmenu --lines=2 --prompt="$(_t 'Clear clipboard history?')  " || true)"
+    if [[ $answer == "$wipe" ]]; then
         cliphist wipe
         rm -rf "$THUMBS"
-        notify-send -a Emberdesk -i edit-clear-all "Klembord gewist"
+        notify-send -a Emberdesk -i edit-clear-all "$(_t 'Clipboard cleared')"
     fi
     exit 0
 fi
@@ -38,6 +41,6 @@ build_list() {
 }
 
 choice="$(build_list | fuzzel --dmenu --only-match --with-nth=2 --prompt="󰅌  " \
-    --placeholder="Search clipboard  ·  Super+Shift+V clears it" || true)"
+    --placeholder="$(_t 'Search clipboard  ·  Super+Shift+V clears it')" || true)"
 [[ -n $choice ]] || exit 0
 printf '%s\n' "$choice" | cliphist decode | wl-copy

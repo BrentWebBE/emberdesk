@@ -59,7 +59,9 @@ PACMAN_PKGS=(
     hyprlock hypridle swaybg awww swayosd wlsunset
     # screenshots / recording / colour
     satty grim slurp imagemagick
-    tesseract tesseract-data-eng tesseract-data-nld
+    tesseract tesseract-data-eng
+    # translations (gettext/msgfmt for po/ -> .mo, gettext for the scripts)
+    gettext
     gpu-screen-recorder hyprpicker
     # clipboard, input, media
     wl-clipboard cliphist wtype playerctl brightnessctl
@@ -146,6 +148,15 @@ info "user:  $USER  ($HOME)"
 # --- 1. official packages ---------------------------------------------------
 
 step "Official packages (${#PACMAN_PKGS[@]})"
+# OCR in the system language too, when Arch packages its tesseract data.
+declare -A TESS=([nl]=nld [de]=deu [fr]=fra [es]=spa [it]=ita [pt]=por [pl]=pol [sv]=swe
+    [da]=dan [nb]=nor [no]=nor [fi]=fin [cs]=ces [tr]=tur [ru]=rus [uk]=ukr [ja]=jpn
+    [zh]=chi_sim [ko]=kor [el]=ell [hu]=hun [ro]=ron)
+sys_lang="$(sed -n 's/^LANG=\([a-z]*\).*/\1/p' /etc/locale.conf 2>/dev/null)"
+tess=${TESS[${sys_lang:-en}]:-}
+if [[ -n $tess ]] && pacman -Si "tesseract-data-$tess" &>/dev/null; then
+    PACMAN_PKGS+=("tesseract-data-$tess")
+fi
 missing=()
 for p in "${PACMAN_PKGS[@]}"; do pacman -Q "$p" &>/dev/null || missing+=("$p"); done
 info "not yet installed: ${missing[*]:-none}"
@@ -320,6 +331,13 @@ ok "$HOME/Pictures/Screenshots, $HOME/Videos/Recordings, $HOME/.cache/emberdesk"
 run "$REPO/bin/.local/bin/emberdesk-theme-sync" --no-cosmic --dir "$REPO/emberdesk-theme/.config/emberdesk"
 ok "theme files generated from colors.css"
 
+# Translations: po/*.po -> ~/.local/share/locale/<lang>/LC_MESSAGES/emberdesk.mo.
+# The UI follows LANGUAGE / LANG; languages without a .po stay English.
+run python3 -I "$REPO/tools/emberdesk-i18n" mo "$HOME/.local/share/locale"
+po_langs=()
+for f in "$REPO"/po/*.po; do po_langs+=("$(basename "$f" .po)"); done
+ok "translations (${po_langs[*]} + English)"
+
 # Hardware: GPU choice for hybrid graphics (niri-gpu.kdl).
 run "$REPO/bin/.local/bin/emberdesk-hwdetect" --dir "$REPO/emberdesk-theme/.config/emberdesk"
 ok "hardware config ($("$REPO/bin/.local/bin/emberdesk-hwdetect" --print | sed -n 2p | sed 's|^// ||'))"
@@ -415,6 +433,7 @@ if [[ $login_dm == sddm ]]; then
     theme_dir=/usr/share/sddm/themes/emberdesk
     stage="$(mktemp -d)"
     cp -R "$REPO/system/sddm/emberdesk/." "$stage/"
+    python3 -I "$REPO/tools/emberdesk-i18n" js "$stage/i18n.js" >/dev/null
     cp "$REPO/emberdesk-theme/.config/emberdesk/generated/sddm-theme.conf" "$stage/theme.conf"
     # Logo + background follow settings.conf (EMBERDESK_LOGO / EMBERDESK_WALLPAPER),
     # resolved by emberdesk-theme-sync above; neutral Emberdesk assets by default.

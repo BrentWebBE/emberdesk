@@ -73,7 +73,34 @@ Paths can be absolute, `~/…`, or relative to the repo. Run `emberdesk-theme-sy
 after changing the logo or wallpaper (and `./install.sh --switch-to-sddm` again
 for the login screen).
 
-### Hardware
+### Language
+
+Emberdesk follows your system language (`LANG`, or `LANGUAGE` for a fallback
+list). Dates, day and month names use it everywhere: bar clock, calendar,
+lock screen and login screen. Emberdesk's own texts (bar tooltips, panels,
+dock, desktop, notifications, login screen) come from `po/`:
+
+- English is built in; **Dutch** (`po/nl.po`) is included.
+- Languages without a translation show English, with dates still localized.
+- Weather descriptions come from wttr.in in your language; OCR (Super+Shift+T)
+  reads English plus your language when its `tesseract-data-*` package exists
+  (the installer adds it).
+
+Change the language with `localectl set-locale LANG=de_DE.UTF-8` (or your
+login screen) and log in again.
+
+Adding a language:
+
+```sh
+tools/emberdesk-i18n pot                                   # refresh po/emberdesk.pot
+msginit -i po/emberdesk.pot -l de -o po/de.po --no-translator
+# translate po/de.po (Poedit, Lokalize, or a text editor), then:
+./install.sh --no-upgrade                                  # builds and installs it
+```
+
+Not translated yet: the keybinding cheat sheet (Super+/, part of niri's
+config), Walker's search placeholders and the emoji names in Walker.
+
 
 What `install.sh` detects or only applies where it fits:
 

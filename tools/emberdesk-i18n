@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""emberdesk-i18n: maintain and build Emberdesk's translations (po/).
+
+  tools/emberdesk-i18n pot          po/emberdesk.pot from the sources, and
+                                    update every po/<lang>.po (msgmerge)
+  tools/emberdesk-i18n mo DIR       compile po/*.po to DIR/<lang>/LC_MESSAGES/emberdesk.mo
+  tools/emberdesk-i18n js FILE      write the login screen's i18n.js from po/*.po
+
+Python uses gettext's _() / ngettext(), shell scripts _t from
+bin/.local/share/emberdesk/i18n.sh, the SDDM theme tr("...").
+New language: msginit -i po/emberdesk.pot -l de -o po/de.po, then translate.
+"""
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PO = os.path.join(REPO, "po")
+POT = os.path.join(PO, "emberdesk.pot")
+BIN = os.path.join(REPO, "bin", ".local", "bin")
+QML = os.path.join(REPO, "system", "sddm", "emberdesk", "Main.qml")
+
+
+def sources():
+    py, sh = [], []
+    for f in sorted(glob.glob(os.path.join(BIN, "emberdesk-*"))):
+        first = open(f, encoding="utf-8", errors="replace").readline()
+        if "python" in first and "gettext" in open(f, encoding="utf-8").read():
+            py.append(f)
+        elif "bash" in first and "_t " in open(f, encoding="utf-8").read():
+            sh.append(f)
+    return py, sh
+
+
+def pot():
+    py, sh = sources()
+    rel = lambda fs: [os.path.relpath(f, REPO) for f in fs]  # noqa: E731
+    common = ["--from-code=UTF-8", "--package-name=emberdesk", "--add-comments=TRANSLATORS",
+              "--msgid-bugs-address=https://github.com/BrentWebBE/emberdesk/issues", "--sort-by-file"]
+    tmp_py, tmp_sh, tmp_qml = POT + ".py", POT + ".sh", POT + ".qml"
+    subprocess.run(["xgettext", "-L", "Python", *common, "-o", tmp_py, *rel(py)], cwd=REPO, check=True)
+    subprocess.run(["xgettext", "-L", "Shell", "-k", "-k_t", "--flag=_t:1:c-format", *common,
+                    "-o", tmp_sh, *rel(sh)], cwd=REPO, check=True)
+    # QML: tr("...") calls, written as a small po file by hand.
+    qml = open(QML, encoding="utf-8").read()
+    with open(tmp_qml, "w", encoding="utf-8") as fh:
+        fh.write('msgid ""\nmsgstr ""\n"Content-Type: text/plain; charset=UTF-8\\n"\n\n')
+        seen = set()
+        for m in re.finditer(r'\btr\("((?:[^"\\]|\\.)*)"\)', qml):
+            s = m.group(1)
+            if s in seen:
+                continue
+            seen.add(s)
+            line = qml.count("\n", 0, m.start()) + 1
+            fh.write(f"#: {os.path.relpath(QML, REPO)}:{line}\nmsgid \"{s}\"\nmsgstr \"\"\n\n")
+    subprocess.run(["msgcat", "--use-first", "-o", POT, tmp_py, tmp_sh, tmp_qml], check=True)
+    for f in (tmp_py, tmp_sh, tmp_qml):
+        os.remove(f)
+    for po in sorted(glob.glob(os.path.join(PO, "*.po"))):
+        subprocess.run(["msgmerge", "-q", "-U", "--backup=none", "--no-fuzzy-matching", po, POT], check=True)
+        print("updated", os.path.relpath(po, REPO))
+    print("wrote", os.path.relpath(POT, REPO))
+
+
+def mo(dest):
+    for po in sorted(glob.glob(os.path.join(PO, "*.po"))):
+        lang = os.path.splitext(os.path.basename(po))[0]
+        out = os.path.join(dest, lang, "LC_MESSAGES", "emberdesk.mo")
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        subprocess.run(["msgfmt", "--check-format", "-o", out, po], check=True)
+        print(lang, end=" ")
+    print()
+
+
+def parse_po(path):
+    """msgid -> msgstr for translated, non-fuzzy, singular entries."""
+    out, entry, key, fuzzy = {}, {}, None, False
+
+    def flush():
+        if entry.get("msgid") and entry.get("msgstr") and not fuzzy and "msgid_plural" not in entry:
+            out[entry["msgid"]] = entry["msgstr"]
+
+    for raw in open(path, encoding="utf-8"):
+        line = raw.strip()
+        if not line:
+            flush()
+            entry, key, fuzzy = {}, None, False
+        elif line.startswith("#,"):
+            fuzzy = "fuzzy" in line
+        elif line.startswith("#"):
+            continue
+        else:
+            m = re.match(r'^(msgid_plural|msgid|msgstr(?:\[\d\])?)\s+"(.*)"$', line)
+            if m:
+                key = m.group(1)
+                entry[key] = json.loads('"' + m.group(2) + '"')
+            elif line.startswith('"') and key:
+                entry[key] += json.loads(line)
+    flush()
+    return out
+
+
+def js(path):
+    cats = {}
+    for po in sorted(glob.glob(os.path.join(PO, "*.po"))):
+        cats[os.path.splitext(os.path.basename(po))[0]] = parse_po(po)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("// SPDX-License-Identifier: GPL-3.0-or-later\n"
+                 "// Generated from po/*.po by tools/emberdesk-i18n js; do not edit.\n"
+                 ".pragma library\nvar catalogs = " + json.dumps(cats, ensure_ascii=False, indent=1) + ";\n")
+    print("wrote", path)
+
+
+if __name__ == "__main__":
+    cmd = sys.argv[1:2]
+    if cmd == ["pot"]:
+        pot()
+    elif cmd == ["mo"] and len(sys.argv) == 3:
+        mo(sys.argv[2])
+    elif cmd == ["js"] and len(sys.argv) == 3:
+        js(sys.argv[2])
+    else:
+        print(__doc__.strip())
+        sys.exit(2)

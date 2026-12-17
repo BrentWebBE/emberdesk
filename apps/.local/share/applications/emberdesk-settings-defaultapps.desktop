@@ -1,10 +1,13 @@
 [Desktop Entry]
 Type=Application
 Name=Default Apps
+Name[nl]=Standaardapps
 Comment=Emberdesk settings
+Comment[nl]=Emberdesk-instellingen
 Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings default-apps"
 Icon=preferences-desktop-default-applications
 Keywords=default;apps;browser;
+Keywords[nl]=standaard;apps;browser;
 Categories=Settings;
 OnlyShowIn=niri;
 StartupNotify=false

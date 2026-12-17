@@ -1,10 +1,13 @@
 [Desktop Entry]
 Type=Application
 Name=Displays
+Name[nl]=Beeldschermen
 Comment=Emberdesk settings
+Comment[nl]=Emberdesk-instellingen
 Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings displays"
 Icon=video-display
 Keywords=screen;display;monitor;resolution;scale;
+Keywords[nl]=scherm;beeldscherm;monitor;resolutie;schaal;
 Categories=Settings;
 OnlyShowIn=niri;
 StartupNotify=false

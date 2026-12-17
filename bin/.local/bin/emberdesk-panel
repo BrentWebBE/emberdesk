@@ -72,6 +72,7 @@ if _rest:
 else:
     os.environ.pop("LD_PRELOAD", None)
 
+import gettext  # noqa: E402
 import glob  # noqa: E402
 import json  # noqa: E402
 import re  # noqa: E402
@@ -85,6 +86,12 @@ gi.require_version("Gtk4LayerShell", "1.0")
 gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 from gi.repository import Gtk4LayerShell as Layer  # noqa: E402
+
+# Translations: ~/.local/share/locale/<lang>/LC_MESSAGES/emberdesk.mo (built
+# from po/ by install.sh); the language follows LANGUAGE / LC_MESSAGES / LANG.
+_ = gettext.translation("emberdesk", os.path.expanduser("~/.local/share/locale"),
+                        fallback=True)
+_, ngettext = _.gettext, _.ngettext
 
 CONFIG_DIR = os.path.join(
     os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "emberdesk")
@@ -328,7 +335,7 @@ def row(icon_name, name, detail="", trailing=None, on_click=None, current=False)
 class Panel:
     title = ""
     settings_page = None
-    settings_label = "Settings…"
+    settings_label = _("Settings…")
     anchor_right = True
 
     def __init__(self, shell):
@@ -396,9 +403,9 @@ class SwitchMixin:
 
 
 class WifiPanel(Panel, SwitchMixin):
-    title = "Wi-Fi"
+    title = _("Wi-Fi")
     settings_page = "wifi"
-    settings_label = "Wi-Fi settings…"
+    settings_label = _("Wi-Fi settings…")
 
     def __init__(self, shell):
         super().__init__(shell)
@@ -407,7 +414,7 @@ class WifiPanel(Panel, SwitchMixin):
         self.body.append(self.status)
         self.vpn_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         self.body.append(self.vpn_box)
-        self.body.append(label("Networks", "section"))
+        self.body.append(label(_("Networks"), "section"))
         self.list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
                                       propagate_natural_height=True, max_content_height=330)
@@ -458,11 +465,11 @@ class WifiPanel(Panel, SwitchMixin):
         def rows():
             if not vpns:
                 return []
-            out = [label("VPN", "section")]
+            out = [label(_("VPN"), "section")]
             for name, active in vpns:
                 sw = Gtk.Switch(active=active, valign=Gtk.Align.CENTER)
                 sw.connect("state-set", lambda s, st, n=name: self.set_vpn(n, st))
-                out.append(row("network-vpn-symbolic", name, "Connected" if active else "", trailing=sw))
+                out.append(row("network-vpn-symbolic", name, _("Connected") if active else "", trailing=sw))
             return out
         self.fill(self.vpn_box, repr(vpns), rows)
 
@@ -484,11 +491,11 @@ class WifiPanel(Panel, SwitchMixin):
             if prev is None or inuse or signal > prev[1]:
                 nets[ssid] = (inuse or (prev[0] if prev else False), signal, sec)
         if not getattr(self, "radio_on", True):
-            self.status.set_text("Wi-Fi is off")
+            self.status.set_text(_("Wi-Fi is off"))
             self.fill(self.list, "off", lambda: [])
             return
         current = [s for s, v in nets.items() if v[0]]
-        self.status.set_text(f"Connected to {current[0]}" if current else "Not connected")
+        self.status.set_text(_("Connected to {network}").format(network=current[0]) if current else _("Not connected"))
         order = sorted(nets.items(), key=lambda kv: (not kv[1][0], kv[0] not in self.known, -kv[1][1]))[:20]
         # Signal strength in 25% steps, so small fluctuations don't redraw.
         key = repr([(s, i, sig // 25, sec in ("", "--"), s in self.known) for s, (i, sig, sec) in order]
@@ -496,7 +503,7 @@ class WifiPanel(Panel, SwitchMixin):
 
         def rows():
             if not order:
-                return [label("Looking for networks…", "dim", "panel-sub")]
+                return [label(_("Looking for networks…"), "dim", "panel-sub")]
             return [self.net_row(s, i, sig, sec) for s, (i, sig, sec) in order]
         self.fill(self.list, key, rows)
 
@@ -511,7 +518,7 @@ class WifiPanel(Panel, SwitchMixin):
             trailing.append(icon("object-select-symbolic"))
         elif secured:
             trailing.append(icon("channel-secure-symbolic", 14))
-        detail = "Connected" if inuse else ("Saved" if ssid in self.known else "")
+        detail = _("Connected") if inuse else (_("Saved") if ssid in self.known else "")
         return row(f"network-wireless-signal-{level}-symbolic", ssid, detail, trailing,
                    on_click=lambda: self.pick(ssid, inuse, secured), current=inuse)
 
@@ -529,14 +536,14 @@ class WifiPanel(Panel, SwitchMixin):
         self.password_for = ssid
         self.list._emberdesk_key = None
         clear(self.list)
-        self.list.append(label(f"Password for {ssid}", "section"))
+        self.list.append(label(_("Password for {network}").format(network=ssid), "section"))
         entry = Gtk.PasswordEntry(show_peek_icon=True)
         entry.set_hexpand(True)
         self.list.append(entry)
         buttons = Gtk.Box(spacing=8, halign=Gtk.Align.END, margin_top=8)
-        cancel = Gtk.Button(label="Cancel")
+        cancel = Gtk.Button(label=_("Cancel"))
         cancel.add_css_class("plain-btn")
-        go = Gtk.Button(label="Connect")
+        go = Gtk.Button(label=_("Connect"))
         go.add_css_class("plain-btn")
         buttons.append(cancel)
         buttons.append(go)
@@ -566,15 +573,15 @@ class WifiPanel(Panel, SwitchMixin):
         def done(ok, _out):
             self.busy = None
             if not ok:
-                self.status.set_text(f"Could not connect to {ssid}")
+                self.status.set_text(_("Could not connect to {network}").format(network=ssid))
             self.refresh()
         run(argv, done)
 
 
 class BluetoothPanel(Panel, SwitchMixin):
-    title = "Bluetooth"
+    title = _("Bluetooth")
     settings_page = "bluetooth"
-    settings_label = "Bluetooth settings… (pair a new device)"
+    settings_label = _("Bluetooth settings… (pair a new device)")
 
     def __init__(self, shell):
         super().__init__(shell)
@@ -582,7 +589,7 @@ class BluetoothPanel(Panel, SwitchMixin):
             lambda on: run(["bluetoothctl", "power", "on" if on else "off"], lambda *_: self.refresh()))
         self.status = label("", "panel-sub")
         self.body.append(self.status)
-        self.body.append(label("Devices", "section"))
+        self.body.append(label(_("Devices"), "section"))
         self.list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         self.body.append(self.list)
         self.busy = set()
@@ -602,7 +609,7 @@ class BluetoothPanel(Panel, SwitchMixin):
                 cur = {"mac": line[3:].strip(), "name": line[3:].strip()}
                 devices.append(cur)
             elif cur is not None and ":" in line:
-                key, _, val = line.strip().partition(": ")
+                key, __, val = line.strip().partition(": ")
                 if key in ("Name", "Alias"):
                     cur["name"] = val
                 elif key == "Icon":
@@ -614,19 +621,19 @@ class BluetoothPanel(Panel, SwitchMixin):
                     if m:
                         cur["battery"] = int(m.group(1))
         if not powered:
-            self.status.set_text("Bluetooth is off")
+            self.status.set_text(_("Bluetooth is off"))
             self.fill(self.list, "off", lambda: [])
             return
         n = sum(1 for d in devices if d.get("connected"))
-        self.status.set_text(f"{n} connected" if n else "No device connected")
+        self.status.set_text(ngettext("{n} connected", "{n} connected", n).format(n=n) if n else _("No device connected"))
         devices.sort(key=lambda d: (not d.get("connected"), d["name"].lower()))
 
         def rows():
             if not devices:
-                return [label("No paired devices yet", "dim", "panel-sub")]
+                return [label(_("No paired devices yet"), "dim", "panel-sub")]
             out = []
             for d in devices:
-                detail = "Connected" if d.get("connected") else ""
+                detail = _("Connected") if d.get("connected") else ""
                 if "battery" in d:
                     detail = f"{detail} · {d['battery']}%" if detail else f"{d['battery']}%"
                 trailing = Gtk.Spinner(spinning=True) if d["mac"] in self.busy else None
@@ -652,16 +659,16 @@ class BluetoothPanel(Panel, SwitchMixin):
 
 
 class SoundPanel(Panel):
-    title = "Sound"
+    title = _("Sound")
     settings_page = "sound"
-    settings_label = "Volume mixer…"
+    settings_label = _("Volume mixer…")
 
     def __init__(self, shell):
         super().__init__(shell)
-        self.out = self.slider_row("Output", "@DEFAULT_SINK@", "sink")
+        self.out = self.slider_row(_("Output"), "@DEFAULT_SINK@", "sink")
         self.out_devices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         self.body.append(self.out_devices)
-        self.inp = self.slider_row("Microphone", "@DEFAULT_SOURCE@", "source")
+        self.inp = self.slider_row(_("Microphone"), "@DEFAULT_SOURCE@", "source")
         self.in_devices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         self.body.append(self.in_devices)
         self.dragging = False
@@ -733,7 +740,7 @@ class SoundPanel(Panel):
         else:
             name = "muted" if muted else "high" if vol >= 67 else "medium" if vol >= 34 else "low"
         st["mute"].set_child(icon(f"{icon_base}-{name}-symbolic"))
-        st["mute"].set_tooltip_text("Unmute" if muted else "Mute")
+        st["mute"].set_tooltip_text(_("Unmute") if muted else _("Mute"))
 
     def devices(self, box, devs, default, cmd, icon_name):
         def rows():
@@ -752,12 +759,12 @@ class SoundPanel(Panel):
 
 
 class EnergyPanel(Panel):
-    title = "Power"
+    title = _("Power")
     settings_page = "power"
-    settings_label = "Power settings…"
-    PROFILES = (("power-saver", "Saver", "power-profile-power-saver-symbolic"),
-                ("balanced", "Balanced", "power-profile-balanced-symbolic"),
-                ("performance", "Performance", "power-profile-performance-symbolic"))
+    settings_label = _("Power settings…")
+    PROFILES = (("power-saver", _("Saver"), "power-profile-power-saver-symbolic"),
+                ("balanced", _("Balanced"), "power-profile-balanced-symbolic"),
+                ("performance", _("Performance"), "power-profile-performance-symbolic"))
 
     def __init__(self, shell):
         super().__init__(shell)
@@ -769,7 +776,7 @@ class EnergyPanel(Panel):
         top.append(self.state)
         self.body.append(top)
 
-        self.body.append(label("Power profile", "section"))
+        self.body.append(label(_("Power profile"), "section"))
         chips = Gtk.Box(spacing=6, homogeneous=True)
         self.chips = {}
         for key, name, icon_name in self.PROFILES:
@@ -785,7 +792,7 @@ class EnergyPanel(Panel):
             self.chips[key] = b
         self.body.append(chips)
 
-        self.body.append(label("Brightness", "section"))
+        self.body.append(label(_("Brightness"), "section"))
         bbox = Gtk.Box(spacing=6, margin_start=2)
         bbox.append(icon("display-brightness-symbolic"))
         self.bright = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 1, 100, 1)
@@ -808,21 +815,22 @@ class EnergyPanel(Panel):
     def _got_battery(self, ok, out):
         info = {}
         for line in out.splitlines():
-            k, _, v = line.strip().partition(":")
+            k, __, v = line.strip().partition(":")
             info[k.strip()] = v.strip()
         pct = info.get("percentage", "?")
         self.pct.set_text(pct.split(",")[0].replace(".0%", "%").replace(" ", ""))
         state = info.get("state", "")
-        words = {"charging": "Charging", "discharging": "On battery",
-                 "fully-charged": "Fully charged", "pending-charge": "Plugged in, not charging"}
+        words = {"charging": _("Charging"), "discharging": _("On battery"),
+                 "fully-charged": _("Fully charged"), "pending-charge": _("Plugged in, not charging")}
         text = words.get(state, state)
         t = info.get("time to empty") or info.get("time to full")
         m = re.match(r"([\d.,]+)\s*(\w+)", t or "")
         if m:
             amount = float(m.group(1).replace(",", "."))
             mins = round(amount * 60) if m.group(2).startswith("hour") else round(amount)
-            nice = f"{mins // 60} h {mins % 60:02d} min" if mins >= 60 else f"{mins} min"
-            text += f"\n{nice} left" if "time to empty" in info else f"\nfull in {nice}"
+            nice = (_("{h} h {m} min").format(h=mins // 60, m=f"{mins % 60:02d}") if mins >= 60
+                    else _("{m} min").format(m=mins))
+            text += "\n" + (_("{time} left") if "time to empty" in info else _("full in {time}")).format(time=nice)
         self.state.set_text(text)
 
     def _got_profile(self, ok, out):
@@ -855,27 +863,24 @@ class CalendarPanel(Panel):
         self.cal = Gtk.Calendar(margin_top=6)
         self.body.append(self.cal)
 
-    DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-    MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August",
-              "September", "October", "November", "December")
-
     def shown(self):
         now = GLib.DateTime.new_now_local()
         if hasattr(self.cal, "set_date"):
             self.cal.set_date(now)
         else:
             self.cal.select_day(now)
-        self.day.set_text(self.DAYS[now.get_day_of_week() - 1].capitalize())
-        self.date.set_text(f"{now.get_day_of_month()} {self.MONTHS[now.get_month() - 1]} {now.get_year()}")
+        # Day and month names in the system's language (LC_TIME).
+        self.day.set_text(now.format("%A").capitalize())
+        self.date.set_text(now.format("%e %B %Y").strip())
 
     def tick(self):
         pass
 
 
 class SystemPanel(Panel):
-    title = "System"
+    title = _("System")
     settings_page = ""
-    settings_label = "Settings…"
+    settings_label = _("Settings…")
 
     def __init__(self, shell):
         super().__init__(shell)
@@ -889,12 +894,12 @@ class SystemPanel(Panel):
 
         grid = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True)
         actions = [
-            ("Lock", "system-lock-screen-symbolic", self.lock, None),
-            ("Suspend", "weather-clear-night-symbolic", self.suspend, None),
-            ("Switch user", "system-users-symbolic", self.switch_user, None),
-            ("Log out", "system-log-out-symbolic", None, "logout"),
-            ("Restart", "system-reboot-symbolic", None, "reboot"),
-            ("Shut down", "system-shutdown-symbolic", None, "poweroff"),
+            (_("Lock"), "system-lock-screen-symbolic", self.lock, None),
+            (_("Suspend"), "weather-clear-night-symbolic", self.suspend, None),
+            (_("Switch user"), "system-users-symbolic", self.switch_user, None),
+            (_("Log out"), "system-log-out-symbolic", None, "logout"),
+            (_("Restart"), "system-reboot-symbolic", None, "reboot"),
+            (_("Shut down"), "system-shutdown-symbolic", None, "poweroff"),
         ]
         for i, (name, icon_name, fn, confirm) in enumerate(actions):
             b = Gtk.Button()
@@ -913,10 +918,10 @@ class SystemPanel(Panel):
         self.confirm = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin_top=6)
         self.question = label("", "panel-title", wrap=True, ellipsize=False)
         self.confirm.append(self.question)
-        self.confirm.append(label("Unsaved work in open apps will be lost.",
+        self.confirm.append(label(_("Unsaved work in open apps will be lost."),
                                   "panel-sub", wrap=True, ellipsize=False))
         btns = Gtk.Box(spacing=8, homogeneous=True)
-        cancel = Gtk.Button(label="Cancel")
+        cancel = Gtk.Button(label=_("Cancel"))
         cancel.add_css_class("plain-btn")
         cancel.connect("clicked", lambda *_: self.stack.set_visible_child_name("grid"))
         self.go = Gtk.Button()
@@ -931,9 +936,9 @@ class SystemPanel(Panel):
         self.stack.add_named(self.confirm, "confirm")
         self.pending = None
 
-    WORDS = {"logout": ("Log out?", "Log out"),
-             "reboot": ("Restart?", "Restart"),
-             "poweroff": ("Shut down?", "Shut down")}
+    WORDS = {"logout": (_("Log out?"), _("Log out")),
+             "reboot": (_("Restart?"), _("Restart")),
+             "poweroff": (_("Shut down?"), _("Shut down"))}
 
     def shown(self):
         self.stack.set_visible_child_name("grid")
@@ -1052,18 +1057,18 @@ class SshConfig:
     def validate(self, name, target, port):
         """Return an error text, or None when the input is fine."""
         if not self.NAME_RE.match(name):
-            return "Name: only letters, digits, dot, - and _"
+            return _("Name: only letters, digits, dot, - and _")
         if any(h["name"] == name for h in self.hosts()):
-            return f"‘{name}’ already exists"
-        user, _, host = target.rpartition("@")
+            return _("‘{name}’ already exists").format(name=name)
+        user, __, host = target.rpartition("@")
         if not host or not self.HOST_RE.match(host) or (user and not self.USER_RE.match(user)):
-            return "Address: user@host or host"
+            return _("Address: user@host or host")
         if port and (not port.isdigit() or not 0 < int(port) < 65536):
-            return "Port: a number from 1 to 65535"
+            return _("Port: a number from 1 to 65535")
         return None
 
     def add(self, name, target, port):
-        user, _, host = target.rpartition("@")
+        user, __, host = target.rpartition("@")
         block = [self.MARKER, f"Host {name}", f"    HostName {host}"]
         if user:
             block.append(f"    User {user}")
@@ -1112,14 +1117,14 @@ class SshConfig:
 
 
 class SshPanel(Panel):
-    title = "SSH"
+    title = _("SSH")
     settings_page = ""
-    settings_label = "Edit SSH config…"
+    settings_label = _("Edit SSH config…")
 
     def __init__(self, shell):
         super().__init__(shell)
         self.cfg = SshConfig()
-        add = Gtk.Button(tooltip_text="Add connection")
+        add = Gtk.Button(tooltip_text=_("Add connection"))
         add.add_css_class("icon-btn")
         add.set_child(icon("list-add-symbolic"))
         add.connect("clicked", lambda *_: self.show_form())
@@ -1139,7 +1144,7 @@ class SshPanel(Panel):
         self.f_name = Gtk.Entry(placeholder_text="name, e.g. webserver")
         self.f_target = Gtk.Entry(placeholder_text="user@host")
         self.f_port = Gtk.Entry(placeholder_text="22", input_purpose=Gtk.InputPurpose.DIGITS)
-        for title, entry in (("Name", self.f_name), ("Address", self.f_target), ("Port (optional)", self.f_port)):
+        for title, entry in ((_("Name"), self.f_name), (_("Address"), self.f_target), (_("Port (optional)"), self.f_port)):
             form.append(label(title, "section"))
             form.append(entry)
             entry.connect("activate", lambda *_: self.submit())
@@ -1147,10 +1152,10 @@ class SshPanel(Panel):
         self.f_error.add_css_class("error-text")
         form.append(self.f_error)
         btns = Gtk.Box(spacing=8, halign=Gtk.Align.END, margin_top=4)
-        cancel = Gtk.Button(label="Cancel")
+        cancel = Gtk.Button(label=_("Cancel"))
         cancel.add_css_class("plain-btn")
         cancel.connect("clicked", lambda *_: self.show_list())
-        ok = Gtk.Button(label="Add")
+        ok = Gtk.Button(label=_("Add"))
         ok.add_css_class("plain-btn")
         ok.connect("clicked", lambda *_: self.submit())
         btns.append(cancel)
@@ -1161,16 +1166,16 @@ class SshPanel(Panel):
         confirm = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin_top=4)
         self.c_question = label("", "panel-title", wrap=True, ellipsize=False)
         confirm.append(self.c_question)
-        confirm.append(label("The block is removed from ~/.ssh/config (backup: config.emberdesk-bak).",
+        confirm.append(label(_("The block is removed from ~/.ssh/config (backup: config.emberdesk-bak)."),
                              "panel-sub", wrap=True, ellipsize=False))
         cbtns = Gtk.Box(spacing=8, homogeneous=True)
-        no = Gtk.Button(label="Cancel")
+        no = Gtk.Button(label=_("Cancel"))
         no.add_css_class("plain-btn")
         no.connect("clicked", lambda *_: self.show_list())
         yes = Gtk.Button()
         yes.add_css_class("plain-btn")
         yes.add_css_class("danger")
-        yes.set_child(label("Remove", xalign=0.5))
+        yes.set_child(label(_("Remove"), xalign=0.5))
         yes.connect("clicked", lambda *_: self.do_remove())
         cbtns.append(no)
         cbtns.append(yes)
@@ -1203,7 +1208,7 @@ class SshPanel(Panel):
 
         def rows():
             if not hosts:
-                return [label("No connections yet. Add one with +.", "dim", "panel-sub",
+                return [label(_("No connections yet. Add one with +."), "dim", "panel-sub",
                               wrap=True, ellipsize=False)]
             out = []
             for h in hosts:
@@ -1218,7 +1223,7 @@ class SshPanel(Panel):
                 r.set_hexpand(True)
                 line.append(r)
                 if h["emberdesk"]:
-                    trash = Gtk.Button(tooltip_text="Remove", valign=Gtk.Align.CENTER)
+                    trash = Gtk.Button(tooltip_text=_("Remove"), valign=Gtk.Align.CENTER)
                     trash.add_css_class("icon-btn")
                     trash.set_child(icon("user-trash-symbolic"))
                     trash.connect("clicked", lambda *_, n=h["name"]: self.ask_remove(n))
@@ -1251,14 +1256,14 @@ class SshPanel(Panel):
         try:
             self.cfg.add(name, target, port)
         except OSError as e:
-            self.f_error.set_text(f"Could not save: {e.strerror}")
+            self.f_error.set_text(_("Could not save: {error}").format(error=e.strerror))
             self.changed()
             return
         self.show_list()
 
     def ask_remove(self, name):
         self.pending = name
-        self.c_question.set_text(f"Remove ‘{name}’?")
+        self.c_question.set_text(_("Remove ‘{name}’?").format(name=name))
         self.stack.set_visible_child_name("confirm")
         self.changed()
 

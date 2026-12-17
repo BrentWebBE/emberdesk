@@ -1,10 +1,13 @@
 [Desktop Entry]
 Type=Application
 Name=Users
+Name[nl]=Gebruikers
 Comment=Emberdesk settings
+Comment[nl]=Emberdesk-instellingen
 Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings users"
 Icon=system-users
 Keywords=users;account;password;
+Keywords[nl]=gebruikers;account;wachtwoord;
 Categories=Settings;
 OnlyShowIn=niri;
 StartupNotify=false

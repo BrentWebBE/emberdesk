@@ -1,10 +1,13 @@
 [Desktop Entry]
 Type=Application
 Name=Sound
+Name[nl]=Geluid
 Comment=Emberdesk settings
+Comment[nl]=Emberdesk-instellingen
 Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings sound"
 Icon=audio-volume-high
 Keywords=sound;volume;audio;microphone;speaker;
+Keywords[nl]=geluid;volume;audio;microfoon;luidspreker;
 Categories=Settings;
 OnlyShowIn=niri;
 StartupNotify=false

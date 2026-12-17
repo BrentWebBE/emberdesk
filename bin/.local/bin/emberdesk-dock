@@ -20,6 +20,7 @@ Window state comes from `niri msg --json event-stream`; actions go through
 `niri msg action`. Styling: ~/.config/emberdesk/colors.css.
 """
 
+import gettext
 import json
 import os
 import signal
@@ -46,6 +47,11 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk4LayerShell", "1.0")
 from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
 from gi.repository import Gtk4LayerShell as Layer  # noqa: E402
+
+# Translations: ~/.local/share/locale/<lang>/LC_MESSAGES/emberdesk.mo (built
+# from po/ by install.sh); the language follows LANGUAGE / LC_MESSAGES / LANG.
+_t = gettext.translation("emberdesk", os.path.expanduser("~/.local/share/locale"), fallback=True)
+_, ngettext = _t.gettext, _t.ngettext
 
 CONFIG_DIR = os.path.join(
     os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "emberdesk"
@@ -248,7 +254,7 @@ class Niri:
 
     def _on_line(self, stream, result):
         try:
-            line, _ = stream.read_line_finish_utf8(result)
+            line, __ = stream.read_line_finish_utf8(result)
         except GLib.Error:
             line = None
         if line is None:  # niri went away: retry
@@ -498,24 +504,26 @@ class Dock:
                 if len(title) > 48:
                     title = title[:47] + "…"
                 if self.shell.niri.is_parked(w):
-                    title += "  (minimized)"
+                    title += "  " + _("(minimized)")
                 add(wins, title, f"win{i}", lambda win=w: self.shell.focus_or_restore(win))
             menu.append_section(None, wins)
         main = Gio.Menu()
         if item.app:
-            add(main, "New window", "new", lambda: self.shell.launch(item))
-            add(main, "Add to desktop", "desk", lambda: add_to_desktop(item.app))
+            add(main, _("New window"), "new", lambda: self.shell.launch(item))
+            add(main, _("Add to desktop"), "desk", lambda: add_to_desktop(item.app))
             if item.pinned:
-                add(main, "Remove from dock", "unpin", lambda: self.shell.set_pinned(item.key, False))
+                add(main, _("Remove from dock"), "unpin", lambda: self.shell.set_pinned(item.key, False))
             else:
-                add(main, "Keep in dock", "pin", lambda: self.shell.set_pinned(item.key, True))
+                add(main, _("Keep in dock"), "pin", lambda: self.shell.set_pinned(item.key, True))
         visible = [w for w in item.windows if not self.shell.niri.is_parked(w)]
         if visible:
-            label = "Minimize" if len(visible) == 1 else f"Minimize all {len(visible)} windows"
+            label = (_("Minimize") if len(visible) == 1 else
+                     ngettext("Minimize all {n} windows", "Minimize all {n} windows", len(visible)).format(n=len(visible)))
             add(main, label, "minimize", lambda: [spawn_bg([os.path.expanduser("~/.local/bin/emberdesk-minimize"),
                                                             str(w["id"])]) for w in visible])
         if item.windows:
-            label = "Close" if len(item.windows) == 1 else f"Close all {len(item.windows)} windows"
+            label = (_("Close") if len(item.windows) == 1 else
+                     ngettext("Close all {n} windows", "Close all {n} windows", len(item.windows)).format(n=len(item.windows)))
             add(main, label, "close", lambda: [niri_action("close-window", "--id", w["id"]) for w in item.windows])
         menu.append_section(None, main)
 

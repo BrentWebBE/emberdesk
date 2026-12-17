@@ -8,6 +8,8 @@
 #        emberdesk-idle --is-on            exit 0 when active
 #        emberdesk-idle --status           Waybar JSON
 set -euo pipefail
+# shellcheck source=/dev/null
+. "$(dirname "$(readlink -f "$0")")/../share/emberdesk/i18n.sh"
 
 PIDFILE="${XDG_RUNTIME_DIR:-/tmp}/emberdesk-idle.pid"
 WAYBAR_SIGNAL=10
@@ -36,9 +38,11 @@ case ${1:-toggle} in
     --is-on) active ;;
     --status)
         if active; then
-            printf '{"text": "%s", "alt": "activated", "class": "activated", "tooltip": "Keep awake: on"}\n' $'\U000F0176'
+            jq -cn --arg t $'\U000F0176' --arg tip "$(_t 'Keep awake: on')" \
+                '{text: $t, alt: "activated", class: "activated", tooltip: $tip}'
         else
-            printf '{"text": "%s", "alt": "deactivated", "class": "deactivated", "tooltip": "Keep awake: off"}\n' $'\U000F06CA'
+            jq -cn --arg t $'\U000F06CA' --arg tip "$(_t 'Keep awake: off')" \
+                '{text: $t, alt: "deactivated", class: "deactivated", tooltip: $tip}'
         fi
         ;;
     *) echo "usage: emberdesk-idle [on|off|toggle|--is-on|--status]" >&2; exit 2 ;;

@@ -1,10 +1,13 @@
 [Desktop Entry]
 Type=Application
 Name=VPN
+Name[nl]=VPN
 Comment=Emberdesk settings
+Comment[nl]=Emberdesk-instellingen
 Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings vpn"
 Icon=network-vpn
 Keywords=vpn;wireguard;tunnel;
+Keywords[nl]=vpn;wireguard;tunnel;
 Categories=Settings;
 OnlyShowIn=niri;
 StartupNotify=false
