@@ -1,0 +1,42 @@
+// Session environment and autostart.
+// Daemons start here, not as systemd user units: those hook
+// graphical-session.target, which GNOME also reaches.
+
+environment {
+    ELECTRON_OZONE_PLATFORM_HINT "auto"
+    QT_QPA_PLATFORM "wayland;xcb"
+    // Qt theming (qt6ct + Kvantum EmberdeskLibadwaita), niri session only.
+    QT_QPA_PLATFORMTHEME "qt6ct"
+}
+
+// Wallpaper (swaybg) + blurred overview backdrop (awww).
+spawn-sh-at-startup "~/.local/bin/emberdesk-wallpaper"
+
+// Shell. niri drops the output of what it spawns, so the shell's own
+// pieces log to ~/.local/state/emberdesk/ (overwritten at each login).
+spawn-sh-at-startup "mkdir -p ~/.local/state/emberdesk; waybar >~/.local/state/emberdesk/waybar.log 2>&1"
+spawn-sh-at-startup "mkdir -p ~/.local/state/emberdesk; EMBERDESK_DOCK_DEBUG=1 ~/.local/bin/emberdesk-dock >~/.local/state/emberdesk/dock.log 2>&1"
+// Touchscreen gestures (niri has none of its own): edge swipes, 3/4 fingers.
+spawn-sh-at-startup "mkdir -p ~/.local/state/emberdesk; ~/.local/bin/emberdesk-gestures >~/.local/state/emberdesk/gestures.log 2>&1"
+// Desktop: ~/Desktop icons, widgets, swipe-to-switch on the empty desktop.
+spawn-sh-at-startup "mkdir -p ~/.local/state/emberdesk; ~/.local/bin/emberdesk-desktop >~/.local/state/emberdesk/desktop.log 2>&1"
+// Drop-down panels under the bar icons (Wi-Fi, sound, power…), kept resident.
+spawn-sh-at-startup "mkdir -p ~/.local/state/emberdesk; ~/.local/bin/emberdesk-panel --daemon >~/.local/state/emberdesk/panel.log 2>&1"
+// Search: Elephant (data) + Walker kept running, so Super+Space opens instantly.
+spawn-sh-at-startup "mkdir -p ~/.local/state/emberdesk; elephant >~/.local/state/emberdesk/elephant.log 2>&1"
+spawn-sh-at-startup "mkdir -p ~/.local/state/emberdesk; walker --gapplication-service >~/.local/state/emberdesk/walker.log 2>&1"
+// Applies the matching Monique profile when screens are (un)plugged.
+spawn-at-startup "moniqued"
+spawn-at-startup "swaync"
+spawn-at-startup "swayosd-server"
+spawn-at-startup "hypridle"
+// Night light (wlsunset, location from settings.conf): off at login, switched on
+// from the SwayNC control centre (it tints the whole screen, cursor too).
+
+// Session services
+spawn-at-startup "/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1"
+spawn-at-startup "wl-paste" "--type" "text" "--watch" "cliphist" "store"
+spawn-at-startup "wl-paste" "--type" "image" "--watch" "cliphist" "store"
+
+// xwayland-satellite is started on demand by niri itself (>= 25.08).
+// gnome-keyring is unlocked by GDM's PAM stack for every session.

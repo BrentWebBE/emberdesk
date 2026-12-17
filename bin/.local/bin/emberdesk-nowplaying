@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-nowplaying: "♪  Artist — Title" while something plays, else nothing.
+[[ $(playerctl status 2>/dev/null) == Playing ]] || exit 0
+playerctl metadata --format $'\U000F075A  {{ trunc(artist, 30) }} — {{ trunc(title, 40) }}' 2>/dev/null |
+    sed 's/^\(.\)  — /\1  /'

@@ -1,0 +1,246 @@
+// Emberdesk Waybar: floating, rounded, pills. Icons only; details in tooltips.
+// Icons: JetBrainsMono Nerd Font (Material Design set). Styles: style.css.
+{
+    "layer": "top",
+    "position": "top",
+    "height": 34,
+    "margin-top": 8,
+    "margin-left": 8,
+    "margin-right": 8,
+    "spacing": 0,
+    "reload_style_on_change": true,
+
+    "modules-left": ["group/brand", "niri/window"],
+    "modules-center": ["mpris", "group/time"],
+    "modules-right": ["custom/ssh", "group/status", "group/connectivity", "custom/notification", "custom/power"],
+
+    // --- left ----------------------------------------------------------------
+    "group/brand": {
+        "orientation": "horizontal",
+        "modules": ["custom/logo", "niri/workspaces"]
+    },
+    "custom/logo": {
+        "format": " ",
+        "tooltip-format": "Overview (Super+Tab)",
+        "on-click": "niri msg action toggle-overview"
+    },
+    "niri/workspaces": {
+        "format": "{icon}",
+        "format-icons": { "default": "" },
+        "on-scroll-up": "niri msg action focus-workspace-up",
+        "on-scroll-down": "niri msg action focus-workspace-down"
+    },
+    "niri/window": {
+        "format": "{title}",
+        "max-length": 48,
+        "icon": true,
+        "icon-size": 16,
+        "rewrite": {
+            "(.*) — Mozilla Firefox": "$1",
+            "(.*) - Mozilla Firefox": "$1"
+        }
+    },
+
+    // --- centre --------------------------------------------------------------
+    "mpris": {
+        "player": "playerctld",
+        "format": "{status_icon}  {dynamic}",
+        "format-paused": "{status_icon}  {dynamic}",
+        "format-stopped": "",
+        "status-icons": { "playing": "󰏤", "paused": "󰐊" },
+        "dynamic-order": ["title", "artist"],
+        "dynamic-len": 36,
+        "tooltip-format": "{player}: {title}\n{artist} — {album}",
+        "on-click": "playerctl play-pause",
+        "on-click-right": "playerctl next",
+        "on-scroll-up": "swayosd-client --output-volume raise",
+        "on-scroll-down": "swayosd-client --output-volume lower"
+    },
+    "group/time": {
+        "orientation": "horizontal",
+        "modules": ["clock", "custom/weather"]
+    },
+    "clock": {
+        "locale": "en_US.UTF-8",
+        "format": "{:L%a %d %b  %H:%M}",
+        "tooltip-format": "{:L%A %d %B %Y}",
+        "on-click": "~/.local/bin/emberdesk-panel calendar",
+        "calendar": {
+            "mode": "month",
+            "weeks-pos": "left",
+            "on-scroll": 1,
+            "format": {
+                "months": "<span color='#f2eded'><b>{}</b></span>",
+                "weeks": "<span color='#aba2a1'>{}</span>",
+                "weekdays": "<span color='#d0c9c8'>{}</span>",
+                "days": "<span color='#d0c9c8'>{}</span>",
+                "today": "<span color='#f2eded'><b><u>{}</u></b></span>"
+            }
+        },
+        "actions": {
+            "on-scroll-up": "shift_up",
+            "on-scroll-down": "shift_down",
+            "on-click-right": "mode"
+        }
+    },
+    "custom/weather": {
+        "exec": "~/.local/bin/emberdesk-weather",
+        "return-type": "json",
+        "interval": 900,
+        "hide-empty-text": true,
+        "on-click": "~/.local/bin/emberdesk-weather --open"
+    },
+
+    // --- right ---------------------------------------------------------------
+    "group/status": {
+        "orientation": "horizontal",
+        "modules": ["privacy", "custom/recording", "custom/idle",
+                    "power-profiles-daemon", "custom/updates", "tray"]
+    },
+    "privacy": {
+        "icon-size": 14,
+        "icon-spacing": 6,
+        "transition-duration": 220,
+        "modules": [
+            { "type": "screenshare", "tooltip": true, "tooltip-icon-size": 20 },
+            { "type": "audio-in", "tooltip": true, "tooltip-icon-size": 20 }
+        ]
+    },
+    "custom/recording": {
+        "exec": "~/.local/bin/emberdesk-record --status",
+        "return-type": "json",
+        "interval": 5,
+        "signal": 8,
+        "hide-empty-text": true,
+        "on-click": "~/.local/bin/emberdesk-record --stop"
+    },
+    // Shared with SwayNC's quick toggle (logind idle inhibitor, see emberdesk-idle).
+    "custom/idle": {
+        "exec": "~/.local/bin/emberdesk-idle --status",
+        "return-type": "json",
+        "interval": 30,
+        "signal": 10,
+        "on-click": "~/.local/bin/emberdesk-idle toggle"
+    },
+    "power-profiles-daemon": {
+        "format": "{icon}",
+        "tooltip-format": "Power profile: {profile}",
+        "on-click-right": "~/.local/bin/emberdesk-settings power",
+        "format-icons": {
+            "default": "󰗑",
+            "performance": "󰓅",
+            "balanced": "󰗑",
+            "power-saver": "󰌪"
+        }
+    },
+    "custom/updates": {
+        "exec": "~/.local/bin/emberdesk-updates",
+        "return-type": "json",
+        "interval": 1800,
+        "signal": 9,
+        "hide-empty-text": true,
+        "on-click": "ghostty --class=emberdesk.updates -e sh -c 'paru; pkill -RTMIN+9 waybar; printf \"\\nDone. Press Enter.\"; read _'"
+    },
+    "tray": {
+        "icon-size": 15,
+        "spacing": 8
+    },
+
+    "group/connectivity": {
+        "orientation": "horizontal",
+        "modules": ["niri/language", "network", "custom/vpn", "bluetooth", "wireplumber", "battery"]
+    },
+    "niri/language": {
+        "format": "{short}",
+        "tooltip-format": "Keyboard: {long}\nClick or Super+Alt+Space to switch",
+        "on-click": "niri msg action switch-layout next"
+    },
+    "network": {
+        "format-wifi": "{icon}",
+        "format-ethernet": "󰈀",
+        "format-linked": "󰈀",
+        "format-disconnected": "󰤮",
+        "format-icons": ["󰤯", "󰤟", "󰤢", "󰤥", "󰤨"],
+        "tooltip-format-wifi": "{essid} ({signalStrength}%)\n{ipaddr} via {ifname}",
+        "tooltip-format-ethernet": "{ifname}: {ipaddr}",
+        "tooltip-format-disconnected": "Not connected",
+        "on-click": "~/.local/bin/emberdesk-panel wifi",
+        "on-click-right": "~/.local/bin/emberdesk-settings wifi"
+    },
+    "custom/vpn": {
+        "exec": "~/.local/bin/emberdesk-vpn-status",
+        "return-type": "json",
+        "interval": 10,
+        "hide-empty-text": true,
+        "on-click": "~/.local/bin/emberdesk-panel wifi"
+    },
+    "bluetooth": {
+        "format": "󰂯",
+        "format-connected": "󰂱",
+        "format-off": "󰂲",
+        "format-disabled": "󰂲",
+        "format-no-controller": "",
+        "tooltip-format": "Bluetooth: {status}",
+        "tooltip-format-connected": "{device_enumerate}",
+        "tooltip-format-enumerate-connected": "{device_alias}",
+        "tooltip-format-enumerate-connected-battery": "{device_alias} ({device_battery_percentage}%)",
+        "on-click": "~/.local/bin/emberdesk-panel bluetooth",
+        "on-click-right": "~/.local/bin/emberdesk-settings bluetooth"
+    },
+    "wireplumber": {
+        "format": "{icon}",
+        "format-muted": "󰖁",
+        "format-icons": ["󰕿", "󰖀", "󰕾"],
+        "tooltip-format": "Volume {volume}%\n{node_name}",
+        "on-click": "~/.local/bin/emberdesk-panel sound",
+        "on-click-middle": "swayosd-client --output-volume mute-toggle",
+        "on-click-right": "~/.local/bin/emberdesk-settings sound",
+        "on-scroll-up": "swayosd-client --output-volume raise",
+        "on-scroll-down": "swayosd-client --output-volume lower"
+    },
+    "battery": {
+        "states": { "warning": 25, "critical": 10 },
+        "format": "{icon}",
+        "format-charging": "󰂄",
+        "format-plugged": "󰚥",
+        "format-icons": ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"],
+        "tooltip-format": "Battery {capacity}% — {timeTo}",
+        "tooltip-format-charging": "Charging {capacity}% — {timeTo}",
+        "tooltip-format-full": "Battery full",
+        "on-click": "~/.local/bin/emberdesk-panel power",
+        "on-click-right": "~/.local/bin/emberdesk-settings power"
+    },
+
+    "custom/notification": {
+        // Count only when there is something.
+        "exec": "swaync-client -swb | jq --unbuffered -c 'if .text == \"0\" then .text = \"\" | .tooltip = \"No notifications\" else .tooltip = \"\\(.text) \\(if .text == \"1\" then \"notification\" else \"notifications\" end)\" end'",
+        "return-type": "json",
+        "format": "{icon}<span size='70%' rise='5pt'>{text}</span>",
+        "format-icons": {
+            "notification": "󱅫",
+            "none": "󰂚",
+            "dnd-notification": "󰂛",
+            "dnd-none": "󰂛",
+            "inhibited-notification": "󱅫",
+            "inhibited-none": "󰂚",
+            "dnd-inhibited-notification": "󰂛",
+            "dnd-inhibited-none": "󰂛"
+        },
+        "tooltip": true,
+        "escape": true,
+        "on-click": "swaync-client -t -sw",
+        "on-click-right": "swaync-client -d -sw"
+    },
+
+    "custom/ssh": {
+        "format": "󰣀",
+        "tooltip-format": "SSH connections",
+        "on-click": "~/.local/bin/emberdesk-panel ssh"
+    },
+
+    "custom/power": {
+        "format": "󰐥",
+        "tooltip-format": "Lock, log out, restart, shut down (Super+Esc)",
+        "on-click": "~/.local/bin/emberdesk-panel system"
+    }
+}

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-vpn-status: Waybar JSON shield when a VPN (NetworkManager VPN,
+# WireGuard or Tailscale) is up; empty (hidden) otherwise.
+set -uo pipefail
+
+names=()
+while IFS=: read -r type name; do
+    case $type in
+        vpn|wireguard) names+=("$name") ;;
+        tun) [[ $name == tailscale* ]] && names+=("Tailscale") ;;
+    esac
+done < <(nmcli -t -f TYPE,NAME connection show --active 2>/dev/null)
+
+if ((${#names[@]} == 0)); then
+    echo '{"text": ""}'
+    exit 0
+fi
+jq -cn --arg icon $'\U000F0582' --arg list "$(printf '%s\n' "${names[@]}")" \
+    '{text: $icon, tooltip: "VPN active\n\($list)", class: "vpn"}'

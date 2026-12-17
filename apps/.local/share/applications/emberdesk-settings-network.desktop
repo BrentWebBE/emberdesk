@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Network
+Comment=Emberdesk settings
+Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings network"
+Icon=network-wired
+Keywords=network;ethernet;proxy;
+Categories=Settings;
+OnlyShowIn=niri;
+StartupNotify=false

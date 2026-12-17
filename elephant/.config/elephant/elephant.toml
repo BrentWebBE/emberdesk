@@ -1,0 +1,5 @@
+# Emberdesk: Elephant (Walker's backend). Started by niri (startup.kdl), not as a
+# systemd service: apps it launches must inherit niri's environment (Emberdesk's
+# GTK/Qt theming lives there), and a systemd service would also run in GNOME.
+auto_detect_launch_prefix = false
+terminal_cmd = "ghostty -e"

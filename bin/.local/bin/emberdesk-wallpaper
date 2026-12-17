@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-wallpaper: set the wallpaper and the blurred overview backdrop.
+#
+# Usage: emberdesk-wallpaper [IMAGE]
+#   IMAGE  new wallpaper (remembered in ~/.local/state/emberdesk/wallpaper);
+#          without it the remembered one, else ~/.config/emberdesk/wallpaper.png
+#
+# - swaybg draws the wallpaper on the background layer (inside workspaces).
+# - awww draws a blurred, dimmed copy that niri places in the overview
+#   backdrop (layer rule `^awww` + place-within-backdrop in rules.kdl).
+#   swaybg can't do both: its layer namespace is always "wallpaper".
+set -euo pipefail
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/emberdesk"
+cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/emberdesk"
+default="${XDG_CONFIG_HOME:-$HOME/.config}/emberdesk/wallpaper.png"
+mkdir -p "$state_dir" "$cache_dir"
+
+if (($#)); then
+    img="$(readlink -f "$1")"
+    [[ -f $img ]] || { echo "emberdesk-wallpaper: no such file: $1" >&2; exit 1; }
+    ln -sfn "$img" "$state_dir/wallpaper"
+elif [[ -e $state_dir/wallpaper ]]; then
+    img="$(readlink -f "$state_dir/wallpaper")"
+else
+    img="$(readlink -f "$default")"
+fi
+[[ -f $img ]] || { echo "emberdesk-wallpaper: wallpaper not found: $img" >&2; exit 1; }
+# Stable path for hyprlock's background.
+ln -sfn "$img" "$state_dir/current"
+
+# shellcheck source=/dev/null
+[[ -f ${XDG_CONFIG_HOME:-$HOME/.config}/emberdesk/generated/colors.sh ]] &&
+    . "${XDG_CONFIG_HOME:-$HOME/.config}/emberdesk/generated/colors.sh"
+paper="${EMBERDESK_PAPER:-#1a1717}"
+
+# Swap swaybg without a black flash: start the new one, then stop the old.
+# Only this display's swaybg (a nested test session must not touch the
+# real one), tracked in a pidfile per WAYLAND_DISPLAY.
+pidfile="${XDG_RUNTIME_DIR:-/tmp}/emberdesk-swaybg-${WAYLAND_DISPLAY:-wayland-0}.pid"
+old_pid="$(cat "$pidfile" 2>/dev/null || true)"
+swaybg -m fill -c "$paper" -i "$img" >/dev/null 2>&1 &
+echo $! >"$pidfile"
+disown
+if [[ $old_pid =~ ^[0-9]+$ ]] && [[ $(cat "/proc/$old_pid/comm" 2>/dev/null) == swaybg ]]; then
+    sleep 0.3
+    kill "$old_pid" 2>/dev/null || true
+fi
+
+# Backdrop: blurred + dimmed towards `paper`, cached per image + mtime.
+command -v awww >/dev/null || exit 0
+key="$(printf '%s:%s' "$img" "$(stat -c %Y "$img")" | sha1sum | cut -c1-12)"
+backdrop="$cache_dir/backdrop-$key.png"
+if [[ ! -f $backdrop ]]; then
+    rm -f "$cache_dir"/backdrop-*.png
+    magick "$img" -resize 25% -blur 0x10 -resize 400% \
+        -fill "$paper" -colorize 45% "$backdrop.tmp.png"
+    mv -f "$backdrop.tmp.png" "$backdrop"
+fi
+if ! awww query >/dev/null 2>&1; then
+    awww-daemon >/dev/null 2>&1 &
+    disown
+    for _ in $(seq 20); do awww query >/dev/null 2>&1 && break; sleep 0.1; done
+fi
+awww img --transition-type simple --transition-step 255 "$backdrop"

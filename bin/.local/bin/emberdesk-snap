@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-snap: macOS/Windows-style snapping for floating windows in niri.
+#
+# Usage: emberdesk-snap left|right|maximize|center
+#   left / right  half the screen (between bar and dock), full height
+#   maximize      toggle maximised (fills the screen; again = back)
+#   center        back to the default floating size, centred
+# A tiled window is made floating first.
+set -euo pipefail
+
+focused() { niri msg --json focused-window; }
+win="$(focused)"
+[[ $win != null && -n $win ]] || exit 0
+id="$(jq -r .id <<<"$win")"
+
+case ${1:-} in
+    maximize)
+        niri msg action maximize-window-to-edges --id "$id"
+        exit 0
+        ;;
+    left|right|center) ;;
+    *) echo "usage: emberdesk-snap left|right|maximize|center" >&2; exit 2 ;;
+esac
+
+# Out of maximised (that's tiled) or tiled: back to floating.
+if [[ $(jq -r .is_floating <<<"$win") != true ]]; then
+    niri msg action move-window-to-floating --id "$id"
+fi
+
+case $1 in
+    center)
+        niri msg action set-window-width --id "$id" 62%
+        niri msg action set-window-height --id "$id" 78%
+        niri msg action center-window --id "$id"
+        ;;
+    left|right)
+        niri msg action set-window-width --id "$id" 50%
+        niri msg action set-window-height --id "$id" 100%
+        if [[ $1 == left ]]; then
+            niri msg action move-floating-window --id "$id" -x 0 -y 0
+        else
+            # x = output width - window width (positions are in the work area).
+            out_w="$(niri msg --json focused-output | jq -r '.logical.width')"
+            for _ in 1 2 3 4 5; do
+                w="$(niri msg --json windows | jq -r --argjson id "$id" \
+                    '.[] | select(.id == $id) | .layout.window_size[0]')"
+                [[ $w -le $((out_w / 2 + 2)) ]] && break
+                sleep 0.03
+            done
+            niri msg action move-floating-window --id "$id" -x "$((out_w - w))" -y 0
+        fi
+        ;;
+esac

@@ -1,0 +1,4 @@
+# Emberdesk: niri-only default apps. XDG_CURRENT_DESKTOP=niri makes GIO and
+# xdg-open read this before ~/.config/mimeapps.list, so GNOME keeps its own.
+[Default Applications]
+inode/directory=com.system76.CosmicFiles.desktop

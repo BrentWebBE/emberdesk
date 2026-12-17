@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Sound
+Comment=Emberdesk settings
+Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings sound"
+Icon=audio-volume-high
+Keywords=sound;volume;audio;microphone;speaker;
+Categories=Settings;
+OnlyShowIn=niri;
+StartupNotify=false

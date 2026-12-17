@@ -1,0 +1,4 @@
+# Focus an app's open window instead of starting a second copy (like the dock).
+window_integration = true
+history = true
+show_actions = false

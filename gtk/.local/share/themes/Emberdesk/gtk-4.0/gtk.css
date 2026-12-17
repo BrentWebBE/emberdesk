@@ -1,0 +1,9 @@
+/* Emberdesk GTK4 theme: adw-gtk3-dark + Emberdesk accent. Selected only in the niri
+ * session (locked dconf key, see emberdesk-theme-sync); GNOME is unaffected.
+ * GTK4 apps built on libadwaita ignore this file and use the portal accent. */
+@import url("file:///usr/share/themes/adw-gtk3-dark/gtk-4.0/gtk.css");
+@import url("../../../../../.config/emberdesk/colors.css");
+
+@define-color accent_bg_color @accent;
+@define-color accent_color @accent-hover;
+@define-color accent_fg_color #ffffff;

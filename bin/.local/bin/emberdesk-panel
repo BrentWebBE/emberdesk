@@ -1,0 +1,1531 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""emberdesk-panel: Emberdesk's drop-down panels under the Waybar icons.
+
+Usage: emberdesk-panel PANEL       toggle a panel (opening it closes any other)
+       emberdesk-panel --daemon    start resident (niri startup), nothing shown
+       emberdesk-panel --hide
+
+Panels:
+  wifi       Wi-Fi on/off, networks (click to connect, password inline), VPNs
+  bluetooth  Bluetooth on/off, paired devices (click to connect/disconnect)
+  sound      output/input volume, mute, output and input device
+  power      battery, power profile, screen brightness
+  calendar   date + calendar
+  system     lock, suspend, switch user, log out, restart, shut down
+  ssh        hosts from ~/.ssh/config: click opens ssh in Ghostty; add new
+             aliases (appended to ~/.ssh/config, backup in
+             ~/.ssh/config.emberdesk-bak) and remove the ones added here
+
+Each panel ends with a link to the full settings page (emberdesk-settings).
+A call while the daemon runs is forwarded over D-Bus (org.gtk.Actions), so
+clicks open instantly. Escape or a click outside closes the panel.
+Styling: ~/.config/emberdesk/colors.css.
+"""
+
+import os
+import sys
+
+APP_ID = "be.brentweb.EmberdeskPanel"
+OBJ_PATH = "/be/brentweb/EmberdeskPanel"
+PANELS = ("wifi", "bluetooth", "sound", "power", "calendar", "system", "ssh")
+
+
+def forward(arg):
+    """Send ARG to a running daemon. True when one answered."""
+    import gi
+    gi.require_version("Gio", "2.0")
+    from gi.repository import Gio, GLib
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        bus.call_sync(
+            APP_ID, OBJ_PATH, "org.gtk.Actions", "Activate",
+            GLib.Variant("(sava{sv})", ("toggle", [GLib.Variant("s", arg)], {})),
+            None, Gio.DBusCallFlags.NO_AUTO_START, 1000, None)
+        return True
+    except GLib.Error:
+        return False
+
+
+if __name__ == "__main__":
+    _arg = sys.argv[1] if len(sys.argv) > 1 else ""
+    if _arg in ("-h", "--help") or (_arg and _arg not in PANELS + ("--daemon", "--hide")):
+        print(__doc__.strip(), file=sys.stderr if _arg not in ("-h", "--help") else sys.stdout)
+        sys.exit(0 if _arg in ("-h", "--help") else 2)
+    if _arg != "--daemon" and forward(_arg or "--hide"):
+        sys.exit(0)
+    if _arg == "--hide":
+        sys.exit(0)
+
+# --- daemon -----------------------------------------------------------------
+
+# gtk4-layer-shell must be loaded before libwayland-client.
+_LS = "/usr/lib/libgtk4-layer-shell.so"
+if os.path.exists(_LS) and _LS not in os.environ.get("LD_PRELOAD", ""):
+    os.environ["LD_PRELOAD"] = f"{_LS} {os.environ.get('LD_PRELOAD', '')}".strip()
+    os.execv(sys.executable, [sys.executable, "-I", *sys.argv])
+# Already loaded now; drop it from the environment so apps launched from
+# here (GTK3 Firefox, JetBrains IDEs…) don't load it too and crash.
+_rest = " ".join(x for x in os.environ.get("LD_PRELOAD", "").split() if x != _LS)
+if _rest:
+    os.environ["LD_PRELOAD"] = _rest
+else:
+    os.environ.pop("LD_PRELOAD", None)
+
+import glob  # noqa: E402
+import json  # noqa: E402
+import re  # noqa: E402
+import shutil  # noqa: E402
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk4LayerShell", "1.0")
+gi.require_version("Pango", "1.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
+from gi.repository import Gtk4LayerShell as Layer  # noqa: E402
+
+CONFIG_DIR = os.path.join(
+    os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "emberdesk")
+COLORS_CSS = os.path.join(CONFIG_DIR, "colors.css")
+BIN = os.path.expanduser("~/.local/bin")
+
+BAR_BOTTOM = 8 + 34   # Waybar margin-top + height
+GAP = 4               # between bar and panel
+EDGE = 8              # minimum distance to the screen's side
+PROBE_MS = 150        # how long to wait for the pointer position
+# Where each icon sits, as distance from the bar's right end (logical px,
+# measured on Emberdesk's bar). Used when there is no pointer position: a
+# touchscreen tap doesn't move the pointer, and keybindings have none.
+# A mouse click updates these (ANCHORS_FILE), so moved icons are learned.
+DEFAULT_OFFSETS = {"system": 28, "power": 114, "sound": 150,
+                   "bluetooth": 186, "wifi": 258, "ssh": 418}
+ANCHORS_FILE = os.path.join(
+    os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")),
+    "emberdesk", "panel-anchors-v2.json")
+WIDTH = 330
+REFRESH_MS = 3000
+SLIDE_MS = 220
+
+CSS = """
+window.emberdesk-panel, window.emberdesk-panel-catcher { background: transparent; }
+/* Fonts inherit from the window; '*' would beat every class below. */
+window.emberdesk-panel { font-family: "Rethink Sans"; font-size: 11pt; color: @ink; }
+window.emberdesk-panel label, window.emberdesk-panel image { color: @ink; }
+.panel {
+    background: alpha(@paper-2, 0.95);
+    border: 1px solid @rule;
+    border-radius: 14px;
+    padding: 8px;
+}
+window.emberdesk-panel .panel-title { font-weight: 700; font-size: 12.5pt; }
+window.emberdesk-panel .panel-sub { color: @muted; font-size: 10pt; }
+window.emberdesk-panel .section {
+    color: @muted; font-size: 9pt; font-weight: 700; margin: 8px 6px 2px 6px;
+}
+window.emberdesk-panel .big { font-size: 24pt; font-weight: 700; }
+window.emberdesk-panel .dim { color: @muted; }
+window.emberdesk-panel .error-text { color: @accent-hover; }
+
+.row {
+    background: none; border: none; box-shadow: none;
+    border-radius: 10px; padding: 6px 8px; min-height: 32px;   /* finger-sized */
+    transition: background-color 120ms cubic-bezier(.16, 1, .3, 1);
+}
+.row:hover { background: @paper-3; }
+.row:active { background: alpha(@ink, 0.10); }
+window.emberdesk-panel .row image { color: @ink-2; }
+.row.current label.name { font-weight: 700; }
+
+entry {
+    background: @paper; border: 1px solid @rule; border-radius: 10px;
+    padding: 6px 10px; min-height: 30px; caret-color: @accent;
+}
+entry:focus-within { border-color: @focus; }
+
+switch { background: @paper-3; border-radius: 99px; border: 1px solid @rule; min-height: 26px; }
+switch:checked { background: @accent; border-color: @accent; }
+switch slider { background: @ink; border-radius: 99px; min-width: 22px; min-height: 22px; }
+
+scale { padding: 10px 6px; }              /* taller hit area for a finger */
+scale trough { background: @paper-3; border-radius: 99px; min-height: 8px; }
+scale highlight { background: @ink-2; border-radius: 99px; }
+scale slider {
+    background: @ink; border-radius: 99px; min-width: 24px; min-height: 24px;
+    margin: -9px; box-shadow: 0 1px 3px alpha(black, 0.4);
+}
+
+.icon-btn {
+    background: none; border: none; box-shadow: none;
+    border-radius: 10px; padding: 9px; min-width: 0; min-height: 0;
+}
+.icon-btn:hover { background: @paper-3; }
+
+.chip {
+    background: @paper; border: 1px solid @rule; border-radius: 10px;
+    padding: 8px 6px; box-shadow: none;
+}
+.chip:hover { background: @paper-3; }
+.chip.on { background: @accent; border-color: @accent; }
+window.emberdesk-panel .chip.on label, window.emberdesk-panel .chip.on image { color: white; }
+
+.footer {
+    background: none; border: none; box-shadow: none;
+    border-top: 1px solid @rule; border-radius: 0 0 8px 8px;
+    margin-top: 6px; padding: 10px 8px 6px 8px;
+}
+window.emberdesk-panel .footer label { color: @ink-2; }
+window.emberdesk-panel .footer:hover label { color: @ink; }
+
+.power-btn {
+    background: @paper; border: 1px solid @rule; border-radius: 12px;
+    padding: 9px 4px 7px 4px; box-shadow: none;
+}
+.power-btn:hover { background: @paper-3; }
+window.emberdesk-panel .power-btn image { color: @ink-2; }
+.danger { background: @error; border-color: @error; }
+window.emberdesk-panel .danger label { color: white; font-weight: 700; }
+.plain-btn {
+    background: @paper-3; border: 1px solid @rule; border-radius: 10px;
+    padding: 10px 16px; box-shadow: none;
+}
+
+/* Motion: brentweb ease-out; 120 ms micro, 220 ms for things appearing. */
+@keyframes rise {
+    from { opacity: 0; transform: translateY(5px); }
+    to   { opacity: 1; transform: none; }
+}
+@keyframes pop {
+    0%   { transform: scale(1); }
+    40%  { transform: scale(0.92); }
+    100% { transform: scale(1); }
+}
+.row, .power-btn, .chip { animation: rise 260ms cubic-bezier(.16, 1, .3, 1) both; }
+.row:active image, .power-btn:active image, .chip:active image,
+.icon-btn:active image { animation: pop 220ms cubic-bezier(.16, 1, .3, 1); }
+.power-btn image, .chip image { transition: transform 120ms cubic-bezier(.16, 1, .3, 1); }
+.power-btn:hover image, .chip:hover image { transform: translateY(-2px); }
+.power-btn:active, .chip:active, .plain-btn:active { transform: scale(0.97); }
+.power-btn, .chip, .plain-btn { transition: background-color 120ms cubic-bezier(.16, 1, .3, 1),
+                                            transform 120ms cubic-bezier(.16, 1, .3, 1); }
+
+calendar { background: none; border: none; padding: 0; }
+calendar > header { border: none; background: none; padding-bottom: 6px; }
+calendar > header button { background: none; border: none; box-shadow: none; border-radius: 8px; }
+calendar > header button:hover { background: @paper-3; }
+calendar > grid > label { border-radius: 8px; padding: 4px; }
+calendar > grid > label.day-name { color: @muted; font-size: 9.5pt; }
+calendar > grid > label.other-month { color: alpha(@muted, 0.5); }
+calendar > grid > label.today { background: @accent; color: white; font-weight: 700; }
+calendar > grid > label:selected { background: @paper-3; color: @ink; }
+calendar > grid > label.today:selected { background: @accent; color: white; }
+scrollbar { background: none; }
+"""
+
+
+# --- helpers ----------------------------------------------------------------
+
+def run(argv, done=None):
+    """Run ARGV async; call DONE(ok, stdout) when it finishes."""
+    try:
+        proc = Gio.Subprocess.new(
+            argv, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
+    except GLib.Error:
+        if done:
+            done(False, "")
+        return
+
+    def finish(p, res):
+        try:
+            _ok, out, _err = p.communicate_utf8_finish(res)
+        except GLib.Error:
+            out = ""
+        if done:
+            done(p.get_successful(), out or "")
+
+    proc.communicate_utf8_async(None, None, finish)
+
+
+def sh(cmd, done=None):
+    run(["sh", "-c", cmd], done)
+
+
+def detach(argv):
+    """Start a program outside our process group."""
+    try:
+        Gio.Subprocess.new(["setsid", "-f", *argv],
+                           Gio.SubprocessFlags.STDOUT_SILENCE | Gio.SubprocessFlags.STDERR_SILENCE)
+    except GLib.Error:
+        pass
+
+
+def nm_split(line):
+    """Split an `nmcli -t` line: ':' separates, '\\:' is a literal colon."""
+    out, cur, esc = [], [], False
+    for ch in line:
+        if esc:
+            cur.append(ch)
+            esc = False
+        elif ch == "\\":
+            esc = True
+        elif ch == ":":
+            out.append("".join(cur))
+            cur = []
+        else:
+            cur.append(ch)
+    out.append("".join(cur))
+    return out
+
+
+def clear(box):
+    while (child := box.get_first_child()) is not None:
+        box.remove(child)
+
+
+def label(text, *classes, xalign=0.0, wrap=False, ellipsize=True):
+    lab = Gtk.Label(label=text, xalign=xalign)
+    if ellipsize and not wrap:
+        lab.set_ellipsize(Pango.EllipsizeMode.END)
+    lab.set_wrap(wrap)
+    for c in classes:
+        lab.add_css_class(c)
+    return lab
+
+
+def icon(name, size=16):
+    img = Gtk.Image.new_from_icon_name(name)
+    img.set_pixel_size(size)
+    return img
+
+
+def row(icon_name, name, detail="", trailing=None, on_click=None, current=False):
+    """A clickable list row: icon, name (+ detail), optional trailing widget."""
+    btn = Gtk.Button()
+    btn.add_css_class("row")
+    if current:
+        btn.add_css_class("current")
+    box = Gtk.Box(spacing=10)
+    if icon_name:
+        box.append(icon(icon_name))
+    texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, hexpand=True)
+    n = label(name)
+    n.add_css_class("name")
+    texts.append(n)
+    if detail:
+        texts.append(label(detail, "dim", "panel-sub"))
+    box.append(texts)
+    if trailing is not None:
+        box.append(trailing)
+    btn.set_child(box)
+    if on_click:
+        btn.connect("clicked", lambda *_: on_click())
+    return btn
+
+
+# --- panels -----------------------------------------------------------------
+
+class Panel:
+    title = ""
+    settings_page = None
+    settings_label = "Settings…"
+    anchor_right = True
+
+    def __init__(self, shell):
+        self.shell = shell
+        self.root = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.header = Gtk.Box(spacing=8, margin_start=6, margin_end=2, margin_top=2, margin_bottom=2)
+        self.header.append(label(self.title, "panel-title", ellipsize=False))
+        self.header.append(Gtk.Box(hexpand=True))
+        self.root.append(self.header)
+        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.root.append(self.body)
+        if self.settings_page is not None:
+            foot = Gtk.Button()
+            foot.add_css_class("footer")
+            foot.set_child(label(self.settings_label))
+            foot.connect("clicked", lambda *_: self.open_settings())
+            self.root.append(foot)
+
+    def changed(self):
+        """Content changed size: let the window follow."""
+        self.shell.fit()
+
+    def fill(self, box, key, rows):
+        """Replace BOX's children with ROWS unless KEY (the data) is unchanged."""
+        if getattr(box, "_emberdesk_key", None) == key:
+            return
+        box._emberdesk_key = key
+        clear(box)
+        for r in rows():
+            box.append(r)
+        self.changed()
+
+    def open_settings(self):
+        self.shell.hide()
+        detach([os.path.join(BIN, "emberdesk-settings"), *([self.settings_page] if self.settings_page else [])])
+
+    def shown(self):
+        """Called when the panel opens."""
+        self.refresh()
+
+    def refresh(self):
+        pass
+
+    def tick(self):
+        """Called every REFRESH_MS while open."""
+        self.refresh()
+
+
+class SwitchMixin:
+    def make_switch(self, on_toggle):
+        self._guard = False
+        sw = Gtk.Switch(valign=Gtk.Align.CENTER)
+
+        def changed(s, _p):
+            if not self._guard:
+                on_toggle(s.get_active())
+        sw.connect("notify::active", changed)
+        self.header.append(sw)
+        return sw
+
+    def set_switch(self, sw, value):
+        self._guard = True
+        sw.set_active(value)
+        self._guard = False
+
+
+class WifiPanel(Panel, SwitchMixin):
+    title = "Wi-Fi"
+    settings_page = "wifi"
+    settings_label = "Wi-Fi settings…"
+
+    def __init__(self, shell):
+        super().__init__(shell)
+        self.switch = self.make_switch(self.set_radio)
+        self.status = label("", "panel-sub")
+        self.body.append(self.status)
+        self.vpn_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.body.append(self.vpn_box)
+        self.body.append(label("Networks", "section"))
+        self.list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                      propagate_natural_height=True, max_content_height=330)
+        scroller.set_child(self.list)
+        self.body.append(scroller)
+        self.busy = None          # SSID we're connecting to
+        self.password_for = None  # SSID whose password entry is open
+        self.known = set()
+        self.ticks = 0
+
+    def shown(self):
+        self.password_for = None
+        self.ticks = 0
+        self.refresh(rescan=True)
+
+    def tick(self):
+        self.ticks += 1
+        if self.password_for is None:
+            self.refresh(rescan=self.ticks % 4 == 0)
+
+    def set_radio(self, on):
+        run(["nmcli", "radio", "wifi", "on" if on else "off"],
+            lambda *_: GLib.timeout_add(800, lambda: self.refresh() and False))
+
+    def refresh(self, rescan=False):
+        run(["nmcli", "-t", "-f", "WIFI", "radio"], self._got_radio)
+        run(["nmcli", "-t", "-f", "NAME,TYPE,ACTIVE", "connection", "show"], self._got_conns)
+        run(["nmcli", "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list",
+             "--rescan", "yes" if rescan else "no"], self._got_list)
+
+    def _got_radio(self, ok, out):
+        on = out.strip() == "enabled"
+        self.set_switch(self.switch, on)
+        self.radio_on = on
+
+    def _got_conns(self, ok, out):
+        self.known = set()
+        vpns = []
+        for line in out.splitlines():
+            parts = nm_split(line)
+            if len(parts) < 3:
+                continue
+            name, kind, active = parts[0], parts[1], parts[2] == "yes"
+            if kind == "802-11-wireless":
+                self.known.add(name)
+            elif kind in ("vpn", "wireguard"):
+                vpns.append((name, active))
+        def rows():
+            if not vpns:
+                return []
+            out = [label("VPN", "section")]
+            for name, active in vpns:
+                sw = Gtk.Switch(active=active, valign=Gtk.Align.CENTER)
+                sw.connect("state-set", lambda s, st, n=name: self.set_vpn(n, st))
+                out.append(row("network-vpn-symbolic", name, "Connected" if active else "", trailing=sw))
+            return out
+        self.fill(self.vpn_box, repr(vpns), rows)
+
+    def set_vpn(self, name, on):
+        run(["nmcli", "connection", "up" if on else "down", "id", name],
+            lambda *_: self.refresh())
+        return False
+
+    def _got_list(self, ok, out):
+        if self.password_for is not None:
+            return
+        nets = {}
+        for line in out.splitlines():
+            parts = nm_split(line)
+            if len(parts) < 4 or not parts[1]:
+                continue
+            inuse, ssid, signal, sec = parts[0] == "*", parts[1], int(parts[2] or 0), parts[3]
+            prev = nets.get(ssid)
+            if prev is None or inuse or signal > prev[1]:
+                nets[ssid] = (inuse or (prev[0] if prev else False), signal, sec)
+        if not getattr(self, "radio_on", True):
+            self.status.set_text("Wi-Fi is off")
+            self.fill(self.list, "off", lambda: [])
+            return
+        current = [s for s, v in nets.items() if v[0]]
+        self.status.set_text(f"Connected to {current[0]}" if current else "Not connected")
+        order = sorted(nets.items(), key=lambda kv: (not kv[1][0], kv[0] not in self.known, -kv[1][1]))[:20]
+        # Signal strength in 25% steps, so small fluctuations don't redraw.
+        key = repr([(s, i, sig // 25, sec in ("", "--"), s in self.known) for s, (i, sig, sec) in order]
+                   + [self.busy])
+
+        def rows():
+            if not order:
+                return [label("Looking for networks…", "dim", "panel-sub")]
+            return [self.net_row(s, i, sig, sec) for s, (i, sig, sec) in order]
+        self.fill(self.list, key, rows)
+
+    def net_row(self, ssid, inuse, signal, sec):
+        level = "excellent" if signal >= 75 else "good" if signal >= 50 else "ok" if signal >= 25 else "weak"
+        secured = sec not in ("", "--")
+        trailing = Gtk.Box(spacing=6)
+        if self.busy == ssid:
+            sp = Gtk.Spinner(spinning=True)
+            trailing.append(sp)
+        elif inuse:
+            trailing.append(icon("object-select-symbolic"))
+        elif secured:
+            trailing.append(icon("channel-secure-symbolic", 14))
+        detail = "Connected" if inuse else ("Saved" if ssid in self.known else "")
+        return row(f"network-wireless-signal-{level}-symbolic", ssid, detail, trailing,
+                   on_click=lambda: self.pick(ssid, inuse, secured), current=inuse)
+
+    def pick(self, ssid, inuse, secured):
+        if inuse or self.busy:
+            return
+        if ssid in self.known:
+            self.connect(["nmcli", "connection", "up", "id", ssid], ssid)
+        elif secured:
+            self.ask_password(ssid)
+        else:
+            self.connect(["nmcli", "device", "wifi", "connect", ssid], ssid)
+
+    def ask_password(self, ssid):
+        self.password_for = ssid
+        self.list._emberdesk_key = None
+        clear(self.list)
+        self.list.append(label(f"Password for {ssid}", "section"))
+        entry = Gtk.PasswordEntry(show_peek_icon=True)
+        entry.set_hexpand(True)
+        self.list.append(entry)
+        buttons = Gtk.Box(spacing=8, halign=Gtk.Align.END, margin_top=8)
+        cancel = Gtk.Button(label="Cancel")
+        cancel.add_css_class("plain-btn")
+        go = Gtk.Button(label="Connect")
+        go.add_css_class("plain-btn")
+        buttons.append(cancel)
+        buttons.append(go)
+        self.list.append(buttons)
+
+        def submit(*_):
+            pw = entry.get_text()
+            if not pw:
+                return
+            self.password_for = None
+            self.connect(["nmcli", "device", "wifi", "connect", ssid, "password", pw], ssid)
+
+        def back(*_):
+            self.password_for = None
+            self.list._emberdesk_key = None
+            self.refresh()
+        entry.connect("activate", submit)
+        go.connect("clicked", submit)
+        cancel.connect("clicked", back)
+        entry.grab_focus()
+        self.changed()
+
+    def connect(self, argv, ssid):
+        self.busy = ssid
+        self.refresh()
+
+        def done(ok, _out):
+            self.busy = None
+            if not ok:
+                self.status.set_text(f"Could not connect to {ssid}")
+            self.refresh()
+        run(argv, done)
+
+
+class BluetoothPanel(Panel, SwitchMixin):
+    title = "Bluetooth"
+    settings_page = "bluetooth"
+    settings_label = "Bluetooth settings… (pair a new device)"
+
+    def __init__(self, shell):
+        super().__init__(shell)
+        self.switch = self.make_switch(
+            lambda on: run(["bluetoothctl", "power", "on" if on else "off"], lambda *_: self.refresh()))
+        self.status = label("", "panel-sub")
+        self.body.append(self.status)
+        self.body.append(label("Devices", "section"))
+        self.list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.body.append(self.list)
+        self.busy = set()
+
+    def refresh(self):
+        sh("bluetoothctl show | grep -q 'Powered: yes' && echo on || echo off; "
+           "bluetoothctl devices Paired | while read -r _ mac _; do "
+           "echo \"@@ $mac\"; bluetoothctl info \"$mac\"; done", self._got)
+
+    def _got(self, ok, out):
+        lines = out.splitlines()
+        powered = bool(lines) and lines[0].strip() == "on"
+        self.set_switch(self.switch, powered)
+        devices, cur = [], None
+        for line in lines[1:]:
+            if line.startswith("@@ "):
+                cur = {"mac": line[3:].strip(), "name": line[3:].strip()}
+                devices.append(cur)
+            elif cur is not None and ":" in line:
+                key, _, val = line.strip().partition(": ")
+                if key in ("Name", "Alias"):
+                    cur["name"] = val
+                elif key == "Icon":
+                    cur["icon"] = val
+                elif key == "Connected":
+                    cur["connected"] = val == "yes"
+                elif key == "Battery Percentage":
+                    m = re.search(r"\((\d+)\)", val)
+                    if m:
+                        cur["battery"] = int(m.group(1))
+        if not powered:
+            self.status.set_text("Bluetooth is off")
+            self.fill(self.list, "off", lambda: [])
+            return
+        n = sum(1 for d in devices if d.get("connected"))
+        self.status.set_text(f"{n} connected" if n else "No device connected")
+        devices.sort(key=lambda d: (not d.get("connected"), d["name"].lower()))
+
+        def rows():
+            if not devices:
+                return [label("No paired devices yet", "dim", "panel-sub")]
+            out = []
+            for d in devices:
+                detail = "Connected" if d.get("connected") else ""
+                if "battery" in d:
+                    detail = f"{detail} · {d['battery']}%" if detail else f"{d['battery']}%"
+                trailing = Gtk.Spinner(spinning=True) if d["mac"] in self.busy else None
+                out.append(row(f"{d.get('icon', 'bluetooth')}-symbolic", d["name"], detail,
+                               trailing, on_click=lambda d=d: self.toggle(d),
+                               current=d.get("connected", False)))
+            return out
+        key = repr([(d["mac"], d["name"], d.get("connected"), d.get("battery"), d.get("icon")) for d in devices]
+                   + sorted(self.busy))
+        self.fill(self.list, key, rows)
+
+    def toggle(self, d):
+        mac = d["mac"]
+        if mac in self.busy:
+            return
+        self.busy.add(mac)
+        self.refresh()
+
+        def done(*_):
+            self.busy.discard(mac)
+            self.refresh()
+        run(["bluetoothctl", "disconnect" if d.get("connected") else "connect", mac], done)
+
+
+class SoundPanel(Panel):
+    title = "Sound"
+    settings_page = "sound"
+    settings_label = "Volume mixer…"
+
+    def __init__(self, shell):
+        super().__init__(shell)
+        self.out = self.slider_row("Output", "@DEFAULT_SINK@", "sink")
+        self.out_devices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.body.append(self.out_devices)
+        self.inp = self.slider_row("Microphone", "@DEFAULT_SOURCE@", "source")
+        self.in_devices = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        self.body.append(self.in_devices)
+        self.dragging = False
+
+    def slider_row(self, title, target, kind):
+        self.body.append(label(title, "section"))
+        box = Gtk.Box(spacing=6, margin_start=2)
+        mute = Gtk.Button()
+        mute.add_css_class("icon-btn")
+        scale = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, 100, 1)
+        scale.set_hexpand(True)
+        scale.set_draw_value(False)
+        pct = label("", "dim", xalign=1.0)
+        pct.set_width_chars(4)
+        box.append(mute)
+        box.append(scale)
+        box.append(pct)
+        self.body.append(box)
+        state = {"guard": False, "kind": kind, "target": target, "mute": mute,
+                 "scale": scale, "pct": pct, "touched": 0}
+
+        def moved(s):
+            v = int(s.get_value())
+            pct.set_text(f"{v}%")
+            if not state["guard"]:
+                state["touched"] = GLib.get_monotonic_time()
+                cmd = "set-sink-volume" if kind == "sink" else "set-source-volume"
+                run(["pactl", cmd, target, f"{v}%"])
+        scale.connect("value-changed", moved)
+        mute.connect("clicked", lambda *_: run(
+            ["pactl", "set-sink-mute" if kind == "sink" else "set-source-mute", target, "toggle"],
+            lambda *_: self.refresh()))
+        return state
+
+    def refresh(self):
+        sh("pactl get-default-sink; pactl get-default-source; echo @@; "
+           "pactl -f json list sinks; echo; echo @@; pactl -f json list sources", self._got)
+
+    def _got(self, ok, out):
+        try:
+            head, sinks_s, sources_s = out.split("@@", 2)
+            default_sink, default_source = (head.strip().splitlines() + ["", ""])[:2]
+            sinks = json.loads(sinks_s.strip() or "[]")
+            sources = [s for s in json.loads(sources_s.strip() or "[]")
+                       if not s.get("name", "").endswith(".monitor")]
+        except (ValueError, json.JSONDecodeError):
+            return
+        self.apply(self.out, sinks, default_sink, "audio-volume")
+        self.apply(self.inp, sources, default_source, "microphone-sensitivity")
+        self.devices(self.out_devices, sinks, default_sink, "set-default-sink", "audio-speakers-symbolic")
+        self.devices(self.in_devices, sources, default_source, "set-default-source",
+                     "audio-input-microphone-symbolic")
+
+    def apply(self, st, devs, default, icon_base):
+        dev = next((d for d in devs if d.get("name") == default), devs[0] if devs else None)
+        if dev is None:
+            return
+        vols = [int(str(v.get("value_percent", "0")).rstrip("%") or 0)
+                for v in dev.get("volume", {}).values()]
+        vol = max(vols) if vols else 0
+        muted = bool(dev.get("mute"))
+        st["guard"] = True
+        if GLib.get_monotonic_time() - st["touched"] > 1_500_000:
+            st["scale"].set_value(min(vol, 100))
+            st["pct"].set_text(f"{vol}%")
+        st["guard"] = False
+        if icon_base == "audio-volume":
+            name = "muted" if muted or vol == 0 else "low" if vol < 34 else "medium" if vol < 67 else "high"
+        else:
+            name = "muted" if muted else "high" if vol >= 67 else "medium" if vol >= 34 else "low"
+        st["mute"].set_child(icon(f"{icon_base}-{name}-symbolic"))
+        st["mute"].set_tooltip_text("Unmute" if muted else "Mute")
+
+    def devices(self, box, devs, default, cmd, icon_name):
+        def rows():
+            if len(devs) < 2:
+                return []
+            out = []
+            for d in devs:
+                name = d.get("description") or d.get("name", "?")
+                cur = d.get("name") == default
+                out.append(row(icon_name, name, trailing=icon("object-select-symbolic") if cur else None,
+                               on_click=lambda n=d.get("name"): run(["pactl", cmd, n],
+                                                                    lambda *_: self.refresh()),
+                               current=cur))
+            return out
+        self.fill(box, repr([(d.get("name"), d.get("description")) for d in devs] + [default]), rows)
+
+
+class EnergyPanel(Panel):
+    title = "Power"
+    settings_page = "power"
+    settings_label = "Power settings…"
+    PROFILES = (("power-saver", "Saver", "power-profile-power-saver-symbolic"),
+                ("balanced", "Balanced", "power-profile-balanced-symbolic"),
+                ("performance", "Performance", "power-profile-performance-symbolic"))
+
+    def __init__(self, shell):
+        super().__init__(shell)
+        top = Gtk.Box(spacing=12, margin_start=4)
+        self.pct = label("", "big", ellipsize=False)
+        top.append(self.pct)
+        self.state = label("", "panel-sub", wrap=True)
+        self.state.set_valign(Gtk.Align.CENTER)
+        top.append(self.state)
+        self.body.append(top)
+
+        self.body.append(label("Power profile", "section"))
+        chips = Gtk.Box(spacing=6, homogeneous=True)
+        self.chips = {}
+        for key, name, icon_name in self.PROFILES:
+            b = Gtk.Button()
+            b.add_css_class("chip")
+            col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            col.append(icon(icon_name))
+            col.append(label(name, xalign=0.5))
+            b.set_child(col)
+            b.connect("clicked", lambda *_, k=key: run(["powerprofilesctl", "set", k],
+                                                        lambda *_: self.refresh()))
+            chips.append(b)
+            self.chips[key] = b
+        self.body.append(chips)
+
+        self.body.append(label("Brightness", "section"))
+        bbox = Gtk.Box(spacing=6, margin_start=2)
+        bbox.append(icon("display-brightness-symbolic"))
+        self.bright = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 1, 100, 1)
+        self.bright.set_hexpand(True)
+        self.bright.set_draw_value(False)
+        self.bguard = False
+        self.bright.connect("value-changed", self._bright_moved)
+        bbox.append(self.bright)
+        self.body.append(bbox)
+
+    def _bright_moved(self, s):
+        if not self.bguard:
+            run(["brightnessctl", "-q", "set", f"{int(s.get_value())}%"])
+
+    def refresh(self):
+        sh("upower -i $(upower -e | grep -m1 BAT)", self._got_battery)
+        run(["powerprofilesctl", "get"], self._got_profile)
+        run(["brightnessctl", "-m"], self._got_bright)
+
+    def _got_battery(self, ok, out):
+        info = {}
+        for line in out.splitlines():
+            k, _, v = line.strip().partition(":")
+            info[k.strip()] = v.strip()
+        pct = info.get("percentage", "?")
+        self.pct.set_text(pct.split(",")[0].replace(".0%", "%").replace(" ", ""))
+        state = info.get("state", "")
+        words = {"charging": "Charging", "discharging": "On battery",
+                 "fully-charged": "Fully charged", "pending-charge": "Plugged in, not charging"}
+        text = words.get(state, state)
+        t = info.get("time to empty") or info.get("time to full")
+        m = re.match(r"([\d.,]+)\s*(\w+)", t or "")
+        if m:
+            amount = float(m.group(1).replace(",", "."))
+            mins = round(amount * 60) if m.group(2).startswith("hour") else round(amount)
+            nice = f"{mins // 60} h {mins % 60:02d} min" if mins >= 60 else f"{mins} min"
+            text += f"\n{nice} left" if "time to empty" in info else f"\nfull in {nice}"
+        self.state.set_text(text)
+
+    def _got_profile(self, ok, out):
+        cur = out.strip()
+        for key, b in self.chips.items():
+            if key == cur:
+                b.add_css_class("on")
+            else:
+                b.remove_css_class("on")
+
+    def _got_bright(self, ok, out):
+        parts = out.strip().split(",")
+        if len(parts) >= 4:
+            self.bguard = True
+            self.bright.set_value(int(parts[3].rstrip("%") or 0))
+            self.bguard = False
+
+
+class CalendarPanel(Panel):
+    title = ""
+    anchor_right = False
+
+    def __init__(self, shell):
+        super().__init__(shell)
+        self.header.set_visible(False)
+        self.day = label("", "panel-sub", "section")
+        self.date = label("", "panel-title", ellipsize=False)
+        self.body.append(self.day)
+        self.body.append(self.date)
+        self.cal = Gtk.Calendar(margin_top=6)
+        self.body.append(self.cal)
+
+    DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+    MONTHS = ("January", "February", "March", "April", "May", "June", "July", "August",
+              "September", "October", "November", "December")
+
+    def shown(self):
+        now = GLib.DateTime.new_now_local()
+        if hasattr(self.cal, "set_date"):
+            self.cal.set_date(now)
+        else:
+            self.cal.select_day(now)
+        self.day.set_text(self.DAYS[now.get_day_of_week() - 1].capitalize())
+        self.date.set_text(f"{now.get_day_of_month()} {self.MONTHS[now.get_month() - 1]} {now.get_year()}")
+
+    def tick(self):
+        pass
+
+
+class SystemPanel(Panel):
+    title = "System"
+    settings_page = ""
+    settings_label = "Settings…"
+
+    def __init__(self, shell):
+        super().__init__(shell)
+        real = GLib.get_real_name()
+        who = real if real and real != "Unknown" else GLib.get_user_name().capitalize()
+        self.user = label(who, "panel-sub")
+        self.header.append(self.user)
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE,
+                               transition_duration=120)
+        self.body.append(self.stack)
+
+        grid = Gtk.Grid(column_spacing=6, row_spacing=6, column_homogeneous=True)
+        actions = [
+            ("Lock", "system-lock-screen-symbolic", self.lock, None),
+            ("Suspend", "weather-clear-night-symbolic", self.suspend, None),
+            ("Switch user", "system-users-symbolic", self.switch_user, None),
+            ("Log out", "system-log-out-symbolic", None, "logout"),
+            ("Restart", "system-reboot-symbolic", None, "reboot"),
+            ("Shut down", "system-shutdown-symbolic", None, "poweroff"),
+        ]
+        for i, (name, icon_name, fn, confirm) in enumerate(actions):
+            b = Gtk.Button()
+            b.add_css_class("power-btn")
+            col = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+            col.append(icon(icon_name, 22))
+            col.append(label(name, xalign=0.5))
+            b.set_child(col)
+            if fn:
+                b.connect("clicked", lambda *_, f=fn: f())
+            else:
+                b.connect("clicked", lambda *_, c=confirm: self.ask(c))
+            grid.attach(b, i % 3, i // 3, 1, 1)
+        self.stack.add_named(grid, "grid")
+
+        self.confirm = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin_top=6)
+        self.question = label("", "panel-title", wrap=True, ellipsize=False)
+        self.confirm.append(self.question)
+        self.confirm.append(label("Unsaved work in open apps will be lost.",
+                                  "panel-sub", wrap=True, ellipsize=False))
+        btns = Gtk.Box(spacing=8, homogeneous=True)
+        cancel = Gtk.Button(label="Cancel")
+        cancel.add_css_class("plain-btn")
+        cancel.connect("clicked", lambda *_: self.stack.set_visible_child_name("grid"))
+        self.go = Gtk.Button()
+        self.go.add_css_class("plain-btn")
+        self.go.add_css_class("danger")
+        self.go_label = label("", xalign=0.5)
+        self.go.set_child(self.go_label)
+        self.go.connect("clicked", lambda *_: self.do(self.pending))
+        btns.append(cancel)
+        btns.append(self.go)
+        self.confirm.append(btns)
+        self.stack.add_named(self.confirm, "confirm")
+        self.pending = None
+
+    WORDS = {"logout": ("Log out?", "Log out"),
+             "reboot": ("Restart?", "Restart"),
+             "poweroff": ("Shut down?", "Shut down")}
+
+    def shown(self):
+        self.stack.set_visible_child_name("grid")
+        self.changed()
+
+    def tick(self):
+        pass
+
+    def ask(self, what):
+        self.pending = what
+        q, verb = self.WORDS[what]
+        self.question.set_text(q)
+        self.go_label.set_text(verb)
+        self.stack.set_visible_child_name("confirm")
+        self.go.grab_focus()
+        self.changed()
+
+    def do(self, what):
+        self.shell.hide()
+        if what == "logout":
+            detach(["niri", "msg", "action", "quit", "--skip-confirmation"])
+        elif what == "reboot":
+            detach(["systemctl", "reboot"])
+        elif what == "poweroff":
+            detach(["systemctl", "poweroff"])
+
+    def lock(self):
+        self.shell.hide()
+        detach(["loginctl", "lock-session"])
+
+    def suspend(self):
+        self.shell.hide()
+        detach(["systemctl", "suspend"])
+
+    def switch_user(self):
+        # GDM: open a fresh login screen; this session keeps running (locked).
+        self.shell.hide()
+        detach(["sh", "-c",
+                "loginctl lock-session; sleep 1; gdbus call --system "
+                "--dest org.gnome.DisplayManager "
+                "--object-path /org/gnome/DisplayManager/LocalDisplayFactory "
+                "--method org.gnome.DisplayManager.LocalDisplayFactory.CreateTransientDisplay"])
+
+
+class SshConfig:
+    """Read ~/.ssh/config Host aliases; add/remove the ones Emberdesk manages.
+
+    Emberdesk's blocks start with MARKER, so only those can be removed here.
+    New blocks go before a trailing `Host *` / `Match all` (ssh takes the
+    first value it finds, so defaults must stay last)."""
+
+    PATH = os.path.expanduser("~/.ssh/config")
+    BACKUP = os.path.expanduser("~/.ssh/config.emberdesk-bak")
+    MARKER = "# Added by Emberdesk"
+    # Git forges: an alias for them is for git, not for a shell.
+    SKIP = re.compile(r"(^|\.)(github\.com|gitlab\.com|bitbucket\.org|codeberg\.org)$", re.I)
+    NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+    HOST_RE = re.compile(r"^[A-Za-z0-9._:-]+$")
+    USER_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+
+    def hosts(self):
+        out, seen = [], set()
+        self._parse(self.PATH, out, seen, depth=0)
+        return out
+
+    def _parse(self, path, out, seen, depth):
+        try:
+            with open(path, encoding="utf-8") as fh:
+                lines = fh.read().splitlines()
+        except OSError:
+            return
+        marked, cur = False, []
+        for raw in lines:
+            line = raw.strip()
+            if line == self.MARKER:
+                marked = True
+                continue
+            if not line or line.startswith("#"):
+                continue
+            parts = re.split(r"\s*=\s*|\s+", line, maxsplit=1)
+            key, val = parts[0].lower(), (parts[1].strip() if len(parts) > 1 else "")
+            if key == "include" and depth < 2:
+                for pattern in val.split():
+                    pattern = os.path.expanduser(pattern)
+                    if not os.path.isabs(pattern):
+                        pattern = os.path.join(os.path.dirname(self.PATH), pattern)
+                    for inc in sorted(glob.glob(pattern)):
+                        self._parse(inc, out, seen, depth + 1)
+            elif key in ("host", "match"):
+                cur = []
+                if key == "host":
+                    for name in val.split():
+                        if any(c in name for c in "*?!") or name in seen or self.SKIP.search(name):
+                            continue
+                        seen.add(name)
+                        entry = {"name": name, "emberdesk": marked and path == self.PATH}
+                        out.append(entry)
+                        cur.append(entry)
+                marked = False
+            elif key in ("hostname", "user", "port"):
+                for entry in cur:
+                    entry.setdefault(key, val)
+
+    def _backup(self):
+        if os.path.exists(self.PATH):
+            shutil.copy2(self.PATH, self.BACKUP)
+
+    def _write(self, text):
+        os.makedirs(os.path.dirname(self.PATH), mode=0o700, exist_ok=True)
+        tmp = self.PATH + ".emberdesk-tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.replace(tmp, self.PATH)
+
+    def validate(self, name, target, port):
+        """Return an error text, or None when the input is fine."""
+        if not self.NAME_RE.match(name):
+            return "Name: only letters, digits, dot, - and _"
+        if any(h["name"] == name for h in self.hosts()):
+            return f"‘{name}’ already exists"
+        user, _, host = target.rpartition("@")
+        if not host or not self.HOST_RE.match(host) or (user and not self.USER_RE.match(user)):
+            return "Address: user@host or host"
+        if port and (not port.isdigit() or not 0 < int(port) < 65536):
+            return "Port: a number from 1 to 65535"
+        return None
+
+    def add(self, name, target, port):
+        user, _, host = target.rpartition("@")
+        block = [self.MARKER, f"Host {name}", f"    HostName {host}"]
+        if user:
+            block.append(f"    User {user}")
+        if port:
+            block.append(f"    Port {port}")
+        try:
+            with open(self.PATH, encoding="utf-8") as fh:
+                lines = fh.read().splitlines()
+        except FileNotFoundError:
+            lines = []
+        self._backup()
+        # Before a catch-all block at the end, if there is one.
+        at = len(lines)
+        for i, raw in enumerate(lines):
+            if re.match(r"^\s*(Host\s+\*\s*$|Match\s+all\b)", raw, re.I):
+                at = i
+                break
+        new = lines[:at]
+        if new and new[-1].strip():
+            new.append("")
+        new += block + [""]
+        new += lines[at:]
+        self._write("\n".join(new).rstrip("\n") + "\n")
+
+    def remove(self, name):
+        with open(self.PATH, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+        out, i, removed = [], 0, False
+        while i < len(lines):
+            if (lines[i].strip() == self.MARKER and i + 1 < len(lines)
+                    and lines[i + 1].split()[:2] == ["Host", name]):
+                j = i + 2
+                while j < len(lines) and not re.match(r"^\s*(Host|Match)\b", lines[j], re.I) \
+                        and lines[j].strip() != self.MARKER:
+                    j += 1
+                while out and not out[-1].strip() and j < len(lines) and not lines[j].strip():
+                    j += 1
+                i, removed = j, True
+                continue
+            out.append(lines[i])
+            i += 1
+        if removed:
+            self._backup()
+            self._write("\n".join(out).rstrip("\n") + "\n")
+        return removed
+
+
+class SshPanel(Panel):
+    title = "SSH"
+    settings_page = ""
+    settings_label = "Edit SSH config…"
+
+    def __init__(self, shell):
+        super().__init__(shell)
+        self.cfg = SshConfig()
+        add = Gtk.Button(tooltip_text="Add connection")
+        add.add_css_class("icon-btn")
+        add.set_child(icon("list-add-symbolic"))
+        add.connect("clicked", lambda *_: self.show_form())
+        self.header.append(add)
+
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE,
+                               transition_duration=120, vhomogeneous=False)
+        self.body.append(self.stack)
+
+        self.list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER,
+                                      propagate_natural_height=True, max_content_height=360)
+        scroller.set_child(self.list)
+        self.stack.add_named(scroller, "list")
+
+        form = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin_start=4, margin_end=4)
+        self.f_name = Gtk.Entry(placeholder_text="name, e.g. webserver")
+        self.f_target = Gtk.Entry(placeholder_text="user@host")
+        self.f_port = Gtk.Entry(placeholder_text="22", input_purpose=Gtk.InputPurpose.DIGITS)
+        for title, entry in (("Name", self.f_name), ("Address", self.f_target), ("Port (optional)", self.f_port)):
+            form.append(label(title, "section"))
+            form.append(entry)
+            entry.connect("activate", lambda *_: self.submit())
+        self.f_error = label("", "panel-sub", wrap=True, ellipsize=False)
+        self.f_error.add_css_class("error-text")
+        form.append(self.f_error)
+        btns = Gtk.Box(spacing=8, halign=Gtk.Align.END, margin_top=4)
+        cancel = Gtk.Button(label="Cancel")
+        cancel.add_css_class("plain-btn")
+        cancel.connect("clicked", lambda *_: self.show_list())
+        ok = Gtk.Button(label="Add")
+        ok.add_css_class("plain-btn")
+        ok.connect("clicked", lambda *_: self.submit())
+        btns.append(cancel)
+        btns.append(ok)
+        form.append(btns)
+        self.stack.add_named(form, "form")
+
+        confirm = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin_top=4)
+        self.c_question = label("", "panel-title", wrap=True, ellipsize=False)
+        confirm.append(self.c_question)
+        confirm.append(label("The block is removed from ~/.ssh/config (backup: config.emberdesk-bak).",
+                             "panel-sub", wrap=True, ellipsize=False))
+        cbtns = Gtk.Box(spacing=8, homogeneous=True)
+        no = Gtk.Button(label="Cancel")
+        no.add_css_class("plain-btn")
+        no.connect("clicked", lambda *_: self.show_list())
+        yes = Gtk.Button()
+        yes.add_css_class("plain-btn")
+        yes.add_css_class("danger")
+        yes.set_child(label("Remove", xalign=0.5))
+        yes.connect("clicked", lambda *_: self.do_remove())
+        cbtns.append(no)
+        cbtns.append(yes)
+        confirm.append(cbtns)
+        self.stack.add_named(confirm, "confirm")
+        self.pending = None
+
+    def open_settings(self):
+        self.shell.hide()
+        editor = next((e for e in ("cosmic-edit", "gnome-text-editor") if shutil.which(e)), None)
+        if editor:
+            detach([editor, self.cfg.PATH])
+        else:
+            detach(["xdg-open", self.cfg.PATH])
+
+    def shown(self):
+        self.show_list()
+
+    def tick(self):
+        if self.stack.get_visible_child_name() == "list":
+            self.refresh()
+
+    def show_list(self):
+        self.stack.set_visible_child_name("list")
+        self.list._emberdesk_key = None
+        self.refresh()
+
+    def refresh(self):
+        hosts = self.cfg.hosts()
+
+        def rows():
+            if not hosts:
+                return [label("No connections yet. Add one with +.", "dim", "panel-sub",
+                              wrap=True, ellipsize=False)]
+            out = []
+            for h in hosts:
+                detail = h.get("hostname", "")
+                if h.get("user"):
+                    detail = f"{h['user']}@{detail}"
+                if h.get("port") and h["port"] != "22":
+                    detail += f":{h['port']}"
+                line = Gtk.Box(spacing=2)
+                r = row("network-server-symbolic", h["name"], detail,
+                        on_click=lambda n=h["name"]: self.connect(n))
+                r.set_hexpand(True)
+                line.append(r)
+                if h["emberdesk"]:
+                    trash = Gtk.Button(tooltip_text="Remove", valign=Gtk.Align.CENTER)
+                    trash.add_css_class("icon-btn")
+                    trash.set_child(icon("user-trash-symbolic"))
+                    trash.connect("clicked", lambda *_, n=h["name"]: self.ask_remove(n))
+                    line.append(trash)
+                out.append(line)
+            return out
+        self.fill(self.list, repr(hosts), rows)
+
+    def connect(self, name):
+        self.shell.hide()
+        detach(["ghostty", f"--title=SSH · {name}", "-e", "ssh", name])
+
+    def show_form(self):
+        for e in (self.f_name, self.f_target, self.f_port):
+            e.set_text("")
+        self.f_error.set_text("")
+        self.stack.set_visible_child_name("form")
+        self.f_name.grab_focus()
+        self.changed()
+
+    def submit(self):
+        name = self.f_name.get_text().strip()
+        target = self.f_target.get_text().strip()
+        port = self.f_port.get_text().strip()
+        err = self.cfg.validate(name, target, port)
+        if err:
+            self.f_error.set_text(err)
+            self.changed()
+            return
+        try:
+            self.cfg.add(name, target, port)
+        except OSError as e:
+            self.f_error.set_text(f"Could not save: {e.strerror}")
+            self.changed()
+            return
+        self.show_list()
+
+    def ask_remove(self, name):
+        self.pending = name
+        self.c_question.set_text(f"Remove ‘{name}’?")
+        self.stack.set_visible_child_name("confirm")
+        self.changed()
+
+    def do_remove(self):
+        if self.pending:
+            try:
+                self.cfg.remove(self.pending)
+            except OSError:
+                pass
+        self.pending = None
+        self.show_list()
+
+
+# --- shell ------------------------------------------------------------------
+
+class Shell:
+    def __init__(self, app):
+        self.app = app
+        provider = Gtk.CssProvider()
+        try:
+            with open(COLORS_CSS, encoding="utf-8") as fh:
+                colors = fh.read()
+        except OSError:
+            colors = ""
+        provider.load_from_string(colors + CSS)
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+
+        # Click-outside catcher: covers the screen below the bar, so bar
+        # icons stay clickable (and switch panels) while one is open.
+        self.catcher = Gtk.Window(application=app)
+        self.catcher.add_css_class("emberdesk-panel-catcher")
+        Layer.init_for_window(self.catcher)
+        Layer.set_namespace(self.catcher, "emberdesk-panel-catcher")
+        Layer.set_layer(self.catcher, Layer.Layer.TOP)
+        for edge in (Layer.Edge.TOP, Layer.Edge.BOTTOM, Layer.Edge.LEFT, Layer.Edge.RIGHT):
+            Layer.set_anchor(self.catcher, edge, True)
+        Layer.set_margin(self.catcher, Layer.Edge.TOP, BAR_BOTTOM)
+        Layer.set_exclusive_zone(self.catcher, -1)
+        Layer.set_keyboard_mode(self.catcher, Layer.KeyboardMode.NONE)
+        click = Gtk.GestureClick(button=0)
+        click.connect("pressed", lambda *_: self.hide())
+        self.catcher.add_controller(click)
+
+        # Probe: an invisible strip over the bar, mapped for a moment when a
+        # panel is asked for. The pointer is on the icon that was clicked, so
+        # the enter event tells us where to put the panel. (Waybar doesn't
+        # pass the module's position to its click commands.)
+        self.probe = Gtk.Window(application=app)
+        self.probe.add_css_class("emberdesk-panel-catcher")
+        Layer.init_for_window(self.probe)
+        Layer.set_namespace(self.probe, "emberdesk-panel-probe")
+        Layer.set_layer(self.probe, Layer.Layer.OVERLAY)
+        for edge in (Layer.Edge.TOP, Layer.Edge.LEFT, Layer.Edge.RIGHT):
+            Layer.set_anchor(self.probe, edge, True)
+        Layer.set_exclusive_zone(self.probe, -1)
+        Layer.set_keyboard_mode(self.probe, Layer.KeyboardMode.NONE)
+        self.probe.set_size_request(-1, BAR_BOTTOM)
+        pmotion = Gtk.EventControllerMotion()
+        pmotion.connect("enter", lambda _c, x, _y: self._probe_done(x))
+        pmotion.connect("motion", lambda _c, x, _y: self._probe_done(x))
+        self.probe.add_controller(pmotion)
+        self._pending = None
+        self._probe_timer = 0
+        self.anchor_x = None      # pointer x of the click, None = unknown
+        self.screen_w = 0
+        self._anchor_cache = None
+
+        self.win = Gtk.Window(application=app)
+        self.win.add_css_class("emberdesk-panel")
+        Layer.init_for_window(self.win)
+        Layer.set_namespace(self.win, "emberdesk-panel")
+        Layer.set_layer(self.win, Layer.Layer.TOP)
+        Layer.set_anchor(self.win, Layer.Edge.TOP, True)
+        Layer.set_margin(self.win, Layer.Edge.TOP, BAR_BOTTOM + GAP)
+        Layer.set_margin(self.win, Layer.Edge.RIGHT, EDGE)
+        Layer.set_margin(self.win, Layer.Edge.LEFT, EDGE)
+        Layer.set_keyboard_mode(self.win, Layer.KeyboardMode.EXCLUSIVE)
+        Layer.set_exclusive_zone(self.win, 0)
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", self._key)
+        self.win.add_controller(keys)
+
+        self.frame = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.frame.add_css_class("panel")
+        self.frame.set_size_request(WIDTH, -1)
+        # Slide down + fade in on open, back up on close.
+        self.revealer = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN,
+                                     transition_duration=SLIDE_MS)
+        self.revealer.set_child(self.frame)
+        self.revealer.connect("notify::child-revealed", self._revealed)
+        self.win.set_child(self.revealer)
+
+        self.panels = {}
+        self.current = None
+        self._tick = 0
+        self._fit = 0
+
+    def panel(self, name):
+        if name not in self.panels:
+            cls = {"wifi": WifiPanel, "bluetooth": BluetoothPanel, "sound": SoundPanel,
+                   "power": EnergyPanel, "calendar": CalendarPanel, "system": SystemPanel,
+                   "ssh": SshPanel}[name]
+            self.panels[name] = cls(self)
+        return self.panels[name]
+
+    def toggle(self, name):
+        if name == "--hide" or (self.current == name and self.win.get_visible()
+                                and self.revealer.get_reveal_child()):
+            self.hide()
+            return
+        # Find where the click was first (see self.probe), then show.
+        self._pending = name
+        if self._probe_timer:
+            GLib.source_remove(self._probe_timer)
+        self._probe_timer = GLib.timeout_add(PROBE_MS, lambda: self._probe_done(None) or False)
+        self.probe.present()
+
+    def _probe_done(self, x):
+        if self._pending is None:
+            return
+        name, self._pending = self._pending, None
+        if self._probe_timer:
+            GLib.source_remove(self._probe_timer)
+            self._probe_timer = 0
+        self.screen_w = self.probe.get_width()
+        self.probe.set_visible(False)
+        if name == "calendar":
+            x = self.screen_w / 2           # the clock is always centred
+        elif x is not None:
+            self._remember(name, self.screen_w - x)
+        else:
+            offset = self._anchors().get(name, DEFAULT_OFFSETS.get(name))
+            x = self.screen_w - offset if offset is not None and self.screen_w else None
+        self.anchor_x = x
+        self.show(name)
+
+    def _anchors(self):
+        if self._anchor_cache is None:
+            try:
+                with open(ANCHORS_FILE, encoding="utf-8") as fh:
+                    self._anchor_cache = {k: float(v) for k, v in json.load(fh).items()}
+            except (OSError, ValueError, AttributeError):
+                self._anchor_cache = {}
+        return self._anchor_cache
+
+    def _remember(self, name, offset):
+        anchors = self._anchors()
+        if abs(anchors.get(name, -999) - offset) < 4:
+            return
+        anchors[name] = round(offset)
+        try:
+            os.makedirs(os.path.dirname(ANCHORS_FILE), exist_ok=True)
+            with open(ANCHORS_FILE, "w", encoding="utf-8") as fh:
+                json.dump(anchors, fh)
+        except OSError:
+            pass
+
+    def show(self, name):
+        p = self.panel(name)
+        if self.current != name:
+            if (old := self.frame.get_first_child()) is not None:
+                self.frame.remove(old)
+            self.frame.append(p.root)
+            self.current = name
+        p.shown()
+        self.catcher.present()
+        if not self.win.get_visible():
+            self.revealer.set_reveal_child(False)
+            self.win.present()
+            GLib.idle_add(lambda: self.revealer.set_reveal_child(True) and False)
+        else:
+            self.revealer.set_reveal_child(True)
+        self.fit()
+        if not self._tick:
+            self._tick = GLib.timeout_add(REFRESH_MS, self._on_tick)
+
+    def fit(self):
+        """Size the layer surface to the panel's natural size (it never
+        shrinks on its own when content gets smaller)."""
+        if not self._fit:
+            self._fit = GLib.idle_add(self._fit_now)
+
+    def _fit_now(self):
+        self._fit = 0
+        _min, nat = self.frame.get_preferred_size()
+        width = max(nat.width, WIDTH)
+        self.win.set_default_size(width, nat.height)
+        self._place(width)
+        return GLib.SOURCE_REMOVE
+
+    def _place(self, width):
+        """Centre the panel under the clicked icon, kept on screen. Without
+        a pointer position (touch, keybinding): right edge, or centred for
+        panels that belong in the middle (the calendar)."""
+        p = self.panels.get(self.current)
+        if self.anchor_x is not None and self.screen_w > width + 2 * EDGE:
+            left = int(self.anchor_x - width / 2)
+            left = max(EDGE, min(left, self.screen_w - width - EDGE))
+            Layer.set_anchor(self.win, Layer.Edge.LEFT, True)
+            Layer.set_anchor(self.win, Layer.Edge.RIGHT, False)
+            Layer.set_margin(self.win, Layer.Edge.LEFT, left)
+        else:
+            right = bool(p and p.anchor_right)
+            Layer.set_anchor(self.win, Layer.Edge.LEFT, False)
+            Layer.set_anchor(self.win, Layer.Edge.RIGHT, right)
+            Layer.set_margin(self.win, Layer.Edge.LEFT, EDGE)
+
+    def _revealed(self, rev, _pspec):
+        if not rev.get_child_revealed() and not rev.get_reveal_child():
+            self.win.set_visible(False)
+
+    def hide(self):
+        if self.win.get_visible() and self.revealer.get_reveal_child():
+            self.revealer.set_reveal_child(False)   # unmaps when the slide ends
+        else:
+            self.win.set_visible(False)
+        self.catcher.set_visible(False)
+        if self._tick:
+            GLib.source_remove(self._tick)
+            self._tick = 0
+
+    def _on_tick(self):
+        if self.current and self.win.get_visible():
+            self.panels[self.current].tick()
+            return GLib.SOURCE_CONTINUE
+        self._tick = 0
+        return GLib.SOURCE_REMOVE
+
+    def _key(self, _ctl, keyval, _code, _state):
+        if keyval == Gdk.KEY_Escape:
+            cur = self.panels.get(self.current)
+            if self.current == "system" and cur.stack.get_visible_child_name() == "confirm":
+                cur.stack.set_visible_child_name("grid")
+                cur.changed()
+            elif self.current == "ssh" and cur.stack.get_visible_child_name() != "list":
+                cur.show_list()
+            else:
+                self.hide()
+            return True
+        return False
+
+
+def main():
+    app = Gtk.Application(application_id=APP_ID, flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+    state = {}
+
+    def ensure():
+        if "shell" not in state:
+            app.hold()
+            state["shell"] = Shell(app)
+        return state["shell"]
+
+    action = Gio.SimpleAction.new("toggle", GLib.VariantType.new("s"))
+    action.connect("activate", lambda _a, v: ensure().toggle(v.get_string()))
+    app.add_action(action)
+
+    def on_cmdline(application, cmdline):
+        args = cmdline.get_arguments()[1:]
+        shell = ensure()
+        if args and args[0] in PANELS:
+            shell.toggle(args[0])
+        return 0
+
+    app.connect("command-line", on_cmdline)
+    return app.run(sys.argv)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

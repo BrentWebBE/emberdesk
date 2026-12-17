@@ -1,0 +1,130 @@
+{
+  "$schema": "/etc/xdg/swaync/configSchema.json",
+  "ignore-gtk-theme": true,
+  "cssPriority": "user",
+  "positionX": "right",
+  "positionY": "top",
+  "layer": "overlay",
+  "control-center-layer": "top",
+  "layer-shell": true,
+  "layer-shell-cover-screen": true,
+  "control-center-positionX": "right",
+  "control-center-positionY": "top",
+  "control-center-exclusive-zone": true,
+  "control-center-margin-top": 8,
+  "control-center-margin-bottom": 8,
+  "control-center-margin-right": 8,
+  "control-center-margin-left": 0,
+  "control-center-width": 420,
+  "control-center-height": 760,
+  "fit-to-screen": true,
+  "notification-window-width": 400,
+  "notification-window-height": 270,
+  "notification-2fa-action": true,
+  "notification-inline-replies": true,
+  "notification-grouping": true,
+  "notification-body-image-height": 100,
+  "notification-body-image-width": 200,
+  "image-visibility": "when-available",
+  "timeout": 8,
+  "timeout-low": 4,
+  "timeout-critical": 0,
+  "transition-time": 220,
+  "relative-timestamps": true,
+  "keyboard-shortcuts": true,
+  "hide-on-clear": true,
+  "hide-on-action": true,
+  "text-empty": "No notifications",
+  "script-fail-notify": true,
+  "widgets": [
+    "buttons-grid",
+    "volume",
+    "backlight",
+    "mpris",
+    "title",
+    "notifications"
+  ],
+  "widget-config": {
+    "buttons-grid": {
+      "buttons-per-row": 4,
+      "actions": [
+        {
+          "label": "󰖩",
+          "type": "toggle",
+          "command": "sh -c 'if [ \"$SWAYNC_TOGGLE_STATE\" = true ]; then nmcli radio wifi on; else nmcli radio wifi off; fi'",
+          "update-command": "sh -c 'nmcli radio wifi | grep -q enabled && echo true || echo false'"
+        },
+        {
+          "label": "󰂯",
+          "type": "toggle",
+          "command": "sh -c 'if [ \"$SWAYNC_TOGGLE_STATE\" = true ]; then bluetoothctl power on; else bluetoothctl power off; fi'",
+          "update-command": "sh -c 'bluetoothctl show | grep -q \"Powered: yes\" && echo true || echo false'"
+        },
+        {
+          "label": "󰂛",
+          "type": "toggle",
+          "command": "sh -c 'if [ \"$SWAYNC_TOGGLE_STATE\" = true ]; then swaync-client -dn; else swaync-client -df; fi'",
+          "update-command": "sh -c '[ \"$(swaync-client -D)\" = true ] && echo true || echo false'"
+        },
+        {
+          "label": "󰖔",
+          "type": "toggle",
+          "command": "sh -c 'if [ \"$SWAYNC_TOGGLE_STATE\" = true ]; then ~/.local/bin/emberdesk-nightlight on; else ~/.local/bin/emberdesk-nightlight off; fi'",
+          "update-command": "sh -c '~/.local/bin/emberdesk-nightlight --is-on && echo true || echo false'"
+        },
+        {
+          "label": "󰅶",
+          "type": "toggle",
+          "command": "sh -c 'if [ \"$SWAYNC_TOGGLE_STATE\" = true ]; then ~/.local/bin/emberdesk-idle on; else ~/.local/bin/emberdesk-idle off; fi'",
+          "update-command": "sh -c '~/.local/bin/emberdesk-idle --is-on && echo true || echo false'"
+        },
+        {
+          "label": "󰌪",
+          "type": "toggle",
+          "command": "sh -c 'if [ \"$SWAYNC_TOGGLE_STATE\" = true ]; then powerprofilesctl set power-saver; else powerprofilesctl set balanced; fi'",
+          "update-command": "sh -c '[ \"$(powerprofilesctl get)\" = power-saver ] && echo true || echo false'"
+        },
+        {
+          "label": "󰓅",
+          "type": "toggle",
+          "command": "sh -c 'if [ \"$SWAYNC_TOGGLE_STATE\" = true ]; then powerprofilesctl set performance; else powerprofilesctl set balanced; fi'",
+          "update-command": "sh -c '[ \"$(powerprofilesctl get)\" = performance ] && echo true || echo false'"
+        },
+        {
+          "label": "󰒓",
+          "command": "sh -c 'swaync-client -cp; ~/.local/bin/emberdesk-settings'"
+        }
+      ]
+    },
+    "volume": {
+      "label": "󰕾",
+      "show-per-app": true,
+      "show-per-app-icon": true,
+      "show-per-app-label": false,
+      "expand-button-label": "󰅀",
+      "collapse-button-label": "󰅃",
+      "empty-list-label": "No apps playing sound",
+      "animation-type": "slide_down",
+      "animation-duration": 220
+    },
+    "backlight": {
+      "label": "󰃟",
+      "device": "amdgpu_bl1",
+      "min": 5
+    },
+    "mpris": {
+      "image-size": 72,
+      "show-album-art": "always",
+      "autohide": true,
+      "loop-carousel": false
+    },
+    "title": {
+      "text": "Notifications",
+      "clear-all-button": true,
+      "button-text": "Alles wissen"
+    },
+    "notifications": {
+      "vexpand": true
+    }
+  }
+}

@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-emoji: emoji picker. Copies the emoji and types it into the focused
+# window. Data: unicode-emoji's emoji-test.txt (fully-qualified only).
+set -euo pipefail
+
+SRC=/usr/share/unicode/emoji/emoji-test.txt
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/emberdesk/emoji.tsv"
+
+if [[ ! -s $CACHE || $SRC -nt $CACHE ]]; then
+    [[ -f $SRC ]] || { notify-send -a Emberdesk -u critical "Emoji" "Installeer 'unicode-emoji' (install.sh)"; exit 1; }
+    mkdir -p "$(dirname "$CACHE")"
+    # "1F600 ; fully-qualified # 😀 E1.0 grinning face" → "😀\tgrinning face  (group)"
+    awk -F'#' '
+        /^# group: / { group = substr($0, 10); next }
+        /; fully-qualified/ {
+            split($2, a, " ")
+            emoji = a[1]
+            name = $2
+            sub(/^ *[^ ]+ +E[0-9.]+ +/, "", name)
+            printf "%s\t%s\t%s\n", emoji, name, group
+        }' "$SRC" >"$CACHE.tmp"
+    mv -f "$CACHE.tmp" "$CACHE"
+fi
+
+choice="$(fuzzel --dmenu --only-match --with-nth='{1}   {2}' --accept-nth=1 --match-nth='{2} {3}' \
+    --prompt="󰞅  " --placeholder="Search emoji" <"$CACHE" || true)"
+[[ -n $choice ]] || exit 0
+printf '%s' "$choice" | wl-copy
+sleep 0.1   # let fuzzel's surface close so wtype types into the app
+wtype -- "$choice" 2>/dev/null || true

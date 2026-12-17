@@ -1,0 +1,176 @@
+// Key bindings. Super = Mod (⌘). Titles show in the
+// cheat sheet (Super+/).
+//
+// AZERTY: the keyboard is Belgian (be), whose number row, [ ] . / ` keys
+// produce other keysyms. Each spec bind keeps its US keysym (for external
+// US keyboards) plus an AZERTY alias on the same physical key. Only one of
+// the pair carries a title; the other is hidden from the cheat sheet
+// (hotkey-overlay-title=null) so it stays readable.
+//   1..9 = & é " ' ( § è ! ç    [ ] = dead_circumflex dollar
+//   .    = semicolon             /   = colon       `   = ²
+
+binds {
+    // --- shell / launchers -------------------------------------------------
+    Mod+Space hotkey-overlay-title="Search (apps, =calc, ?web, /files, ~projects)" { spawn-sh "~/.local/bin/emberdesk-search"; }
+    Mod+V hotkey-overlay-title="Clipboard" { spawn-sh "~/.local/bin/emberdesk-clipboard"; }
+    Mod+Shift+V hotkey-overlay-title="Clear clipboard" { spawn-sh "~/.local/bin/emberdesk-clipboard --wipe"; }
+    Mod+Period hotkey-overlay-title="Emoji" { spawn-sh "~/.local/bin/emberdesk-search emoji"; }
+    Mod+Semicolon hotkey-overlay-title=null { spawn-sh "~/.local/bin/emberdesk-search emoji"; }
+    Mod+W hotkey-overlay-title="Windows" { spawn-sh "~/.local/bin/emberdesk-search windows"; }
+    Mod+P hotkey-overlay-title="Projects" { spawn-sh "~/.local/bin/emberdesk-search projects"; }
+    Mod+Shift+O hotkey-overlay-title="Start session" { spawn-sh "~/.local/bin/emberdesk-search sessions"; }
+    Mod+Escape hotkey-overlay-title="Power menu" { spawn-sh "~/.local/bin/emberdesk-panel system"; }
+    Mod+L allow-when-locked=false hotkey-overlay-title="Lock screen" { spawn "loginctl" "lock-session"; }
+    Mod+N hotkey-overlay-title="Notification centre" { spawn "swaync-client" "-t" "-sw"; }
+    Mod+Shift+N hotkey-overlay-title="Do not disturb on/off" { spawn "swaync-client" "-d" "-sw"; }
+    Mod+Slash hotkey-overlay-title="Show shortcuts" { show-hotkey-overlay; }
+    Mod+Colon hotkey-overlay-title=null { show-hotkey-overlay; }
+
+    // --- apps --------------------------------------------------------------
+    Mod+Return hotkey-overlay-title="Terminal" { spawn "ghostty"; }
+    Mod+E hotkey-overlay-title="Files" { spawn "cosmic-files"; }
+    Mod+Comma hotkey-overlay-title="Settings" { spawn-sh "~/.local/bin/emberdesk-settings"; }
+    Mod+D hotkey-overlay-title="Dock: always visible / auto-hide" { spawn-sh "pkill -USR1 -f '/emberdesk-dock$'"; }
+    Mod+B hotkey-overlay-title="Browser" { spawn-sh "gtk-launch \"$(xdg-settings get default-web-browser)\""; }
+    Mod+Grave hotkey-overlay-title=null { spawn-sh "~/.local/bin/emberdesk-dropdown"; }
+    Mod+Twosuperior hotkey-overlay-title="Drop-down terminal" { spawn-sh "~/.local/bin/emberdesk-dropdown"; }
+
+    // --- overview ----------------------------------------------------------
+    Mod+Tab repeat=false hotkey-overlay-title="Overview" { toggle-overview; }
+
+    // --- focus -------------------------------------------------------------
+    Mod+Left  hotkey-overlay-title="Focus column left" { focus-column-left; }
+    Mod+Right hotkey-overlay-title="Focus column right" { focus-column-right; }
+    Mod+Up    hotkey-overlay-title="Focus window/workspace up" { focus-window-or-workspace-up; }
+    Mod+Down  hotkey-overlay-title="Focus window/workspace down" { focus-window-or-workspace-down; }
+    Mod+H hotkey-overlay-title=null { focus-column-left; }
+    Mod+K hotkey-overlay-title=null { focus-window-or-workspace-up; }
+    Mod+J hotkey-overlay-title=null { focus-window-or-workspace-down; }
+    Mod+Home hotkey-overlay-title=null { focus-column-first; }
+    Mod+End  hotkey-overlay-title=null { focus-column-last; }
+
+    // --- move --------------------------------------------------------------
+    Mod+Shift+Left  hotkey-overlay-title="Move column left" { move-column-left; }
+    Mod+Shift+Right hotkey-overlay-title="Move column right" { move-column-right; }
+    Mod+Shift+Up    hotkey-overlay-title="Move window up" { move-window-up-or-to-workspace-up; }
+    Mod+Shift+Down  hotkey-overlay-title="Move window down" { move-window-down-or-to-workspace-down; }
+    Mod+Shift+H hotkey-overlay-title=null { move-column-left; }
+    Mod+Shift+L hotkey-overlay-title=null { move-column-right; }
+    Mod+Shift+K hotkey-overlay-title=null { move-window-up-or-to-workspace-up; }
+    Mod+Shift+J hotkey-overlay-title=null { move-window-down-or-to-workspace-down; }
+
+    // --- consume / expel ([ ] = ^ $ on AZERTY) ----------------------------
+    Mod+BracketLeft  hotkey-overlay-title="Window into/out of column left" { consume-or-expel-window-left; }
+    Mod+BracketRight hotkey-overlay-title="Window into/out of column right" { consume-or-expel-window-right; }
+    Mod+Dead_Circumflex hotkey-overlay-title=null { consume-or-expel-window-left; }
+    Mod+Dollar          hotkey-overlay-title=null { consume-or-expel-window-right; }
+
+    // --- sizing ------------------------------------------------------------
+    Mod+R hotkey-overlay-title="Cycle column width" { switch-preset-column-width; }
+    Mod+Shift+R hotkey-overlay-title="Start/stop screen recording" { spawn-sh "~/.local/bin/emberdesk-record"; }
+    Mod+F hotkey-overlay-title="Maximize window" { maximize-window-to-edges; }
+    // Snap floating windows (macOS/Windows style); emberdesk-snap.
+    Mod+Alt+Left  hotkey-overlay-title="Snap window left"  { spawn-sh "~/.local/bin/emberdesk-snap left"; }
+    Mod+Alt+Right hotkey-overlay-title="Snap window right" { spawn-sh "~/.local/bin/emberdesk-snap right"; }
+    Mod+Alt+Up    hotkey-overlay-title="Maximize / restore" { spawn-sh "~/.local/bin/emberdesk-snap maximize"; }
+    Mod+Alt+Down  hotkey-overlay-title="Default size, centred" { spawn-sh "~/.local/bin/emberdesk-snap center"; }
+    Mod+Shift+F hotkey-overlay-title="Fullscreen" { fullscreen-window; }
+    Mod+C hotkey-overlay-title="Center window" { center-window; }
+    Mod+Shift+Space hotkey-overlay-title="Tile / float window" { toggle-window-floating; }
+    Mod+Alt+Tab hotkey-overlay-title="Focus floating ↔ tiled" { switch-focus-between-floating-and-tiling; }
+    Mod+Alt+Space hotkey-overlay-title="Keyboard layout: BE ↔ US" { switch-layout "next"; }
+    Mod+Minus hotkey-overlay-title="Narrower column" { set-column-width "-10%"; }
+    Mod+Equal hotkey-overlay-title="Wider column" { set-column-width "+10%"; }
+    Mod+Q repeat=false hotkey-overlay-title="Close window" { close-window; }
+
+    // --- workspaces --------------------------------------------------------
+    Mod+Page_Up   hotkey-overlay-title="Workspace up" { focus-workspace-up; }
+    Mod+Page_Down hotkey-overlay-title="Workspace down" { focus-workspace-down; }
+    Mod+Shift+Page_Up   hotkey-overlay-title="Move column to workspace up" { move-column-to-workspace-up; }
+    Mod+Shift+Page_Down hotkey-overlay-title="Move column to workspace down" { move-column-to-workspace-down; }
+    Mod+WheelScrollDown cooldown-ms=150 hotkey-overlay-title=null { focus-workspace-down; }
+    Mod+WheelScrollUp   cooldown-ms=150 hotkey-overlay-title=null { focus-workspace-up; }
+
+    Mod+1 hotkey-overlay-title="Go to workspace 1…9" { focus-workspace 1; }
+    Mod+2 hotkey-overlay-title=null { focus-workspace 2; }
+    Mod+3 hotkey-overlay-title=null { focus-workspace 3; }
+    Mod+4 hotkey-overlay-title=null { focus-workspace 4; }
+    Mod+5 hotkey-overlay-title=null { focus-workspace 5; }
+    Mod+6 hotkey-overlay-title=null { focus-workspace 6; }
+    Mod+7 hotkey-overlay-title=null { focus-workspace 7; }
+    Mod+8 hotkey-overlay-title=null { focus-workspace 8; }
+    Mod+9 hotkey-overlay-title=null { focus-workspace 9; }
+    Mod+Ampersand  hotkey-overlay-title=null { focus-workspace 1; }
+    Mod+Eacute     hotkey-overlay-title=null { focus-workspace 2; }
+    Mod+Quotedbl   hotkey-overlay-title=null { focus-workspace 3; }
+    Mod+Apostrophe hotkey-overlay-title=null { focus-workspace 4; }
+    Mod+Parenleft  hotkey-overlay-title=null { focus-workspace 5; }
+    Mod+Section    hotkey-overlay-title=null { focus-workspace 6; }
+    Mod+Egrave     hotkey-overlay-title=null { focus-workspace 7; }
+    Mod+Exclam     hotkey-overlay-title=null { focus-workspace 8; }
+    Mod+Ccedilla   hotkey-overlay-title=null { focus-workspace 9; }
+
+    Mod+Shift+1 hotkey-overlay-title="Move column to workspace 1, 2, 6…9" { move-column-to-workspace 1; }
+    Mod+Shift+2 hotkey-overlay-title=null { move-column-to-workspace 2; }
+    Mod+Shift+6 hotkey-overlay-title=null { move-column-to-workspace 6; }
+    Mod+Shift+7 hotkey-overlay-title=null { move-column-to-workspace 7; }
+    Mod+Shift+8 hotkey-overlay-title=null { move-column-to-workspace 8; }
+    Mod+Shift+9 hotkey-overlay-title=null { move-column-to-workspace 9; }
+    Mod+Shift+Ampersand  hotkey-overlay-title=null { move-column-to-workspace 1; }
+    Mod+Shift+Eacute     hotkey-overlay-title=null { move-column-to-workspace 2; }
+    Mod+Shift+Section    hotkey-overlay-title=null { move-column-to-workspace 6; }
+    Mod+Shift+Egrave     hotkey-overlay-title=null { move-column-to-workspace 7; }
+    Mod+Shift+Exclam     hotkey-overlay-title=null { move-column-to-workspace 8; }
+    Mod+Shift+Ccedilla   hotkey-overlay-title=null { move-column-to-workspace 9; }
+    // Super+Shift+3/4/5 are screenshots (spec wins), so Shift moves to
+    // 1, 2, 6-9 only. Super+Alt+1…9 moves to any workspace.
+    Mod+Alt+1 hotkey-overlay-title="Move column to workspace 1…9 (all)" { move-column-to-workspace 1; }
+    Mod+Alt+2 hotkey-overlay-title=null { move-column-to-workspace 2; }
+    Mod+Alt+3 hotkey-overlay-title=null { move-column-to-workspace 3; }
+    Mod+Alt+4 hotkey-overlay-title=null { move-column-to-workspace 4; }
+    Mod+Alt+5 hotkey-overlay-title=null { move-column-to-workspace 5; }
+    Mod+Alt+6 hotkey-overlay-title=null { move-column-to-workspace 6; }
+    Mod+Alt+7 hotkey-overlay-title=null { move-column-to-workspace 7; }
+    Mod+Alt+8 hotkey-overlay-title=null { move-column-to-workspace 8; }
+    Mod+Alt+9 hotkey-overlay-title=null { move-column-to-workspace 9; }
+    Mod+Alt+Ampersand hotkey-overlay-title=null { move-column-to-workspace 1; }
+    Mod+Alt+Eacute hotkey-overlay-title=null { move-column-to-workspace 2; }
+    Mod+Alt+Quotedbl hotkey-overlay-title=null { move-column-to-workspace 3; }
+    Mod+Alt+Apostrophe hotkey-overlay-title=null { move-column-to-workspace 4; }
+    Mod+Alt+Parenleft hotkey-overlay-title=null { move-column-to-workspace 5; }
+    Mod+Alt+Section hotkey-overlay-title=null { move-column-to-workspace 6; }
+    Mod+Alt+Egrave hotkey-overlay-title=null { move-column-to-workspace 7; }
+    Mod+Alt+Exclam hotkey-overlay-title=null { move-column-to-workspace 8; }
+    Mod+Alt+Ccedilla hotkey-overlay-title=null { move-column-to-workspace 9; }
+
+    // --- screenshots / capture --------------------------------------------
+    Print hotkey-overlay-title="Screenshot (selection)" { screenshot; }
+    Mod+Print hotkey-overlay-title=null { screenshot-screen; }
+    Alt+Print hotkey-overlay-title=null { screenshot-window; }
+    Mod+Shift+3 hotkey-overlay-title="Screenshot screen" { screenshot-screen; }
+    Mod+Shift+4 hotkey-overlay-title="Screenshot selection" { screenshot; }
+    Mod+Shift+5 hotkey-overlay-title="Screenshot window" { screenshot-window; }
+    Mod+Shift+Quotedbl   hotkey-overlay-title=null { screenshot-screen; }
+    Mod+Shift+Apostrophe hotkey-overlay-title=null { screenshot; }
+    Mod+Shift+Parenleft  hotkey-overlay-title=null { screenshot-window; }
+    Mod+Shift+A hotkey-overlay-title="Annotate selection (satty)" { spawn-sh "~/.local/bin/emberdesk-annotate"; }
+    Mod+Shift+T hotkey-overlay-title="Recognise text (OCR)" { spawn-sh "~/.local/bin/emberdesk-ocr"; }
+    Mod+Shift+C hotkey-overlay-title="Colour picker" { spawn-sh "~/.local/bin/emberdesk-colorpicker"; }
+
+    // --- media / volume / brightness (also when locked) --------------------
+    // Hidden from the cheat sheet: the keys are labelled on the keyboard.
+    XF86AudioRaiseVolume allow-when-locked=true hotkey-overlay-title=null { spawn "swayosd-client" "--output-volume" "raise"; }
+    XF86AudioLowerVolume allow-when-locked=true hotkey-overlay-title=null { spawn "swayosd-client" "--output-volume" "lower"; }
+    XF86AudioMute        allow-when-locked=true hotkey-overlay-title=null { spawn "swayosd-client" "--output-volume" "mute-toggle"; }
+    XF86AudioMicMute     allow-when-locked=true hotkey-overlay-title=null { spawn "swayosd-client" "--input-volume" "mute-toggle"; }
+    XF86MonBrightnessUp   allow-when-locked=true hotkey-overlay-title=null { spawn "swayosd-client" "--brightness" "raise"; }
+    XF86MonBrightnessDown allow-when-locked=true hotkey-overlay-title=null { spawn "swayosd-client" "--brightness" "lower"; }
+    XF86AudioPlay  allow-when-locked=true hotkey-overlay-title=null { spawn "playerctl" "play-pause"; }
+    XF86AudioPause allow-when-locked=true hotkey-overlay-title=null { spawn "playerctl" "play-pause"; }
+    XF86AudioNext  allow-when-locked=true hotkey-overlay-title=null { spawn "playerctl" "next"; }
+    XF86AudioPrev  allow-when-locked=true hotkey-overlay-title=null { spawn "playerctl" "previous"; }
+
+    // --- session -----------------------------------------------------------
+    Mod+Shift+E hotkey-overlay-title="Quit niri" { quit; }
+    Mod+Shift+P hotkey-overlay-title="Screens off" { power-off-monitors; }
+}

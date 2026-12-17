@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Bluetooth
+Comment=Emberdesk settings
+Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings bluetooth"
+Icon=bluetooth
+Keywords=bluetooth;pair;earbuds;headphones;airpods;
+Categories=Settings;
+OnlyShowIn=niri;
+StartupNotify=false

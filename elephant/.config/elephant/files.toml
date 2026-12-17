@@ -1,0 +1,3 @@
+# "/query" in Walker: files and folders under your home (fd respects .gitignore).
+search_dirs = ["$HOME"]
+ignored_dirs = ["/\\.cache/", "/\\.local/share/Steam/", "/node_modules/", "/\\.cargo/", "/\\.rustup/", "/target/", "/\\.var/app/"]

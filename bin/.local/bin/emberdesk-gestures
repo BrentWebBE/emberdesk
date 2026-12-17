@@ -1,0 +1,275 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""emberdesk-gestures: touchscreen gestures for Emberdesk on niri.
+
+niri has no touchscreen gestures, so this reads the touchscreen directly
+(read-only; the user is in the `input` group) and runs niri actions.
+The compositor and apps still get every touch as normal.
+
+  swipe up from the bottom edge      show the dock (keep going: Overview)
+  swipe down from the top edge       SwayNC control centre
+  swipe in from the left edge        column on the left
+  swipe in from the right edge       column on the right
+  3 fingers left / right             scroll columns (content follows)
+  3 fingers up / down                next / previous workspace
+  4 fingers up / down                Overview
+
+Usage: emberdesk-gestures [--device /dev/input/eventN]   (niri startup)
+       EMBERDESK_GESTURES_DEBUG=1 emberdesk-gestures         (print what it sees)
+Pure standard library: raw evdev events, multitouch protocol B.
+"""
+
+import fcntl
+import os
+import struct
+import subprocess
+import sys
+import time
+
+# The ProArt P16's panel; any other direct-touch device works as fallback.
+DEVICE_NAME = "WDHT1F01:00 2575:0E00"
+
+EDGE = 0.03          # a swipe must start this close to an edge (fraction)
+EDGE_TRAVEL = 0.06   # ...and move this far inwards
+OVERVIEW_TRAVEL = 0.30  # bottom-edge swipe this long opens the Overview
+MULTI_TRAVEL = 0.08  # 3/4-finger swipes: centroid travel to trigger
+MAX_EDGE_SECONDS = 1.0
+
+DEBUG = bool(os.environ.get("EMBERDESK_GESTURES_DEBUG"))
+
+ACTIONS = {
+    "dock": ["pkill", "-USR2", "-f", "/emberdesk-dock$"],
+    "overview": ["niri", "msg", "action", "toggle-overview"],
+    "control-centre": ["swaync-client", "-t", "-sw"],
+    "column-left": ["niri", "msg", "action", "focus-column-left"],
+    "column-right": ["niri", "msg", "action", "focus-column-right"],
+    "workspace-down": ["niri", "msg", "action", "focus-workspace-down"],
+    "workspace-up": ["niri", "msg", "action", "focus-workspace-up"],
+}
+
+# --- evdev, by hand ----------------------------------------------------------
+
+EV_SYN, EV_ABS = 0x00, 0x03
+SYN_REPORT, SYN_DROPPED = 0, 3
+ABS_MT_SLOT, ABS_MT_POSITION_X, ABS_MT_POSITION_Y, ABS_MT_TRACKING_ID = 0x2F, 0x35, 0x36, 0x39
+EVENT = struct.Struct("llHHi")            # struct input_event (64-bit)
+ABSINFO = struct.Struct("6i")             # struct input_absinfo
+
+
+def eviocgabs(code):
+    # _IOR('E', 0x40 + code, struct input_absinfo)
+    return (2 << 30) | (ABSINFO.size << 16) | (ord("E") << 8) | (0x40 + code)
+
+
+def absinfo(fd, code):
+    buf = bytearray(ABSINFO.size)
+    fcntl.ioctl(fd, eviocgabs(code), buf)
+    value, minimum, maximum, _fuzz, _flat, _res = ABSINFO.unpack(buf)
+    return value, minimum, maximum
+
+
+def find_device():
+    """Path of the touchscreen: by name, else the first multitouch device
+    that isn't a touchpad or stylus."""
+    blocks, cur = [], {}
+    with open("/proc/bus/input/devices", encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line:
+                if cur:
+                    blocks.append(cur)
+                cur = {}
+            elif line[:2] in ("N:", "H:", "B:"):
+                key, _, val = line[3:].partition("=")
+                cur[line[0] + key] = val.strip('"')
+    if cur:
+        blocks.append(cur)
+
+    def path(b):
+        ev = [h for h in b.get("HHandlers", "").split() if h.startswith("event")]
+        return f"/dev/input/{ev[0]}" if ev else None
+
+    for b in blocks:
+        if b.get("NName") == DEVICE_NAME:
+            return path(b)
+    for b in blocks:
+        name = b.get("NName", "").lower()
+        prop = int(b.get("BPROP", "0") or "0", 16)
+        if prop & 0x2 and "stylus" not in name and "pen" not in name:   # INPUT_PROP_DIRECT
+            return path(b)
+    return None
+
+
+# --- gestures ------------------------------------------------------------------
+
+def run(action):
+    if DEBUG:
+        print(f"gesture -> {action}", file=sys.stderr, flush=True)
+    try:
+        subprocess.Popen(ACTIONS[action], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    except OSError as err:
+        print(f"emberdesk-gestures: {action}: {err}", file=sys.stderr, flush=True)
+
+
+class Tracker:
+    def __init__(self, xr, yr):
+        self.xmin, self.xspan = xr[0], max(1, xr[1] - xr[0])
+        self.ymin, self.yspan = yr[0], max(1, yr[1] - yr[0])
+        self.slot = 0
+        self.touches = {}     # slot -> [x, y] (normalised, live)
+        self.reset()
+
+    def reset(self):
+        self.start = {}       # slot -> (x, y) where that finger landed
+        self.max_fingers = 0
+        self.t0 = 0.0
+        self.done = set()     # stages already fired this gesture
+        self.edge = None      # edge the first finger started on
+
+    # raw event handling
+    def abs_event(self, code, value):
+        if code == ABS_MT_SLOT:
+            self.slot = value
+        elif code == ABS_MT_TRACKING_ID:
+            if value == -1:
+                self.touches.pop(self.slot, None)
+            else:
+                self.touches[self.slot] = [None, None]
+        elif code in (ABS_MT_POSITION_X, ABS_MT_POSITION_Y) and self.slot in self.touches:
+            t = self.touches[self.slot]
+            if code == ABS_MT_POSITION_X:
+                t[0] = (value - self.xmin) / self.xspan
+            else:
+                t[1] = (value - self.ymin) / self.yspan
+
+    def frame(self):
+        """End of one input frame (SYN_REPORT): update the gesture."""
+        live = {s: t for s, t in self.touches.items() if None not in t}
+        if not live:
+            if self.max_fingers and DEBUG:
+                print(f"gesture end ({self.max_fingers} fingers, fired: {sorted(self.done)})",
+                      file=sys.stderr, flush=True)
+            self.reset()
+            return
+        if not self.start:
+            self.t0 = time.monotonic()
+        for s, t in live.items():
+            self.start.setdefault(s, tuple(t))
+        if len(live) > self.max_fingers:
+            self.max_fingers = len(live)
+            if len(live) == 1:
+                x, y = next(iter(live.values()))
+                self.edge = ("left" if x < EDGE else "right" if x > 1 - EDGE else
+                             "top" if y < EDGE else "bottom" if y > 1 - EDGE else None)
+            else:
+                self.edge = None      # a second finger cancels an edge swipe
+
+        # Movement of each finger since it landed, averaged.
+        moved = [(t[0] - self.start[s][0], t[1] - self.start[s][1]) for s, t in live.items()]
+        dx = sum(m[0] for m in moved) / len(moved)
+        dy = sum(m[1] for m in moved) / len(moved)
+
+        if self.max_fingers == 1 and self.edge:
+            self.edge_swipe(dx, dy)
+        elif self.max_fingers >= 3 and not self.done:
+            self.multi_swipe(dx, dy)
+
+    def fire_once(self, stage, action):
+        if stage not in self.done:
+            self.done.add(stage)
+            run(action)
+
+    def edge_swipe(self, dx, dy):
+        if time.monotonic() - self.t0 > MAX_EDGE_SECONDS and not self.done:
+            self.edge = None      # slow drag from the edge: not a gesture
+            return
+        if self.edge == "bottom":
+            if -dy > EDGE_TRAVEL:
+                self.fire_once("dock", "dock")
+            if -dy > OVERVIEW_TRAVEL:
+                self.fire_once("overview", "overview")
+        elif self.edge == "top" and dy > EDGE_TRAVEL:
+            self.fire_once("cc", "control-centre")
+        elif self.edge == "left" and dx > EDGE_TRAVEL:
+            self.fire_once("col", "column-left")
+        elif self.edge == "right" and -dx > EDGE_TRAVEL:
+            self.fire_once("col", "column-right")
+
+    def multi_swipe(self, dx, dy):
+        if max(abs(dx), abs(dy)) < MULTI_TRAVEL:
+            return
+        fingers = self.max_fingers
+        if abs(dx) > abs(dy):
+            if fingers == 3:
+                # Content follows the fingers: moving left shows the right.
+                self.fire_once("multi", "column-right" if dx < 0 else "column-left")
+            else:
+                self.done.add("multi")
+        else:
+            if fingers >= 4:
+                self.fire_once("multi", "overview")
+            else:
+                self.fire_once("multi", "workspace-down" if dy < 0 else "workspace-up")
+
+
+def listen(path):
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        _, x0, x1 = absinfo(fd, ABS_MT_POSITION_X)
+        _, y0, y1 = absinfo(fd, ABS_MT_POSITION_Y)
+        slot, _, _ = absinfo(fd, ABS_MT_SLOT)
+        tracker = Tracker((x0, x1), (y0, y1))
+        tracker.slot = slot
+        print(f"emberdesk-gestures: listening on {path} (x {x0}..{x1}, y {y0}..{y1})",
+              file=sys.stderr, flush=True)
+        dropped = False
+        while True:
+            data = os.read(fd, EVENT.size * 64)
+            for off in range(0, len(data) - EVENT.size + 1, EVENT.size):
+                _s, _us, etype, code, value = EVENT.unpack_from(data, off)
+                if etype == EV_SYN:
+                    if code == SYN_DROPPED:
+                        dropped = True          # kernel buffer overrun: resync
+                    elif code == SYN_REPORT:
+                        if dropped:
+                            dropped = False
+                            tracker.touches.clear()
+                            tracker.reset()
+                        else:
+                            tracker.frame()
+                elif etype == EV_ABS and not dropped:
+                    tracker.abs_event(code, value)
+    finally:
+        os.close(fd)
+
+
+def main():
+    args = sys.argv[1:]
+    if args[:1] in (["-h"], ["--help"]):
+        print(__doc__.strip())
+        return 0
+    forced = args[1] if args[:1] == ["--device"] and len(args) > 1 else None
+    while True:
+        path = forced or find_device()
+        if not path:
+            print("emberdesk-gestures: no touchscreen found; retrying in 10 s", file=sys.stderr, flush=True)
+            time.sleep(10)
+            continue
+        try:
+            listen(path)
+        except PermissionError:
+            print(f"emberdesk-gestures: no read access to {path} (is the user in the 'input' group?)",
+                  file=sys.stderr, flush=True)
+            return 1
+        except OSError as err:
+            # Device gone (suspend/resume, driver reload): find it again.
+            print(f"emberdesk-gestures: {path}: {err}; reopening", file=sys.stderr, flush=True)
+            time.sleep(2)
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(0)

@@ -1,0 +1,3 @@
+# ".query" or Super+. : copy the emoji and type it into the focused window.
+locale = "en"
+command = "v=$(cat); wl-copy -- \"$v\"; sleep 0.2; wtype -- \"$v\""

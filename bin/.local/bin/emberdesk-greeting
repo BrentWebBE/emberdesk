@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-greeting: greeting by time of day (hyprlock label).
+# Personal settings (name, location, editor…): ~/.config/emberdesk/settings.conf
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/emberdesk/settings.conf"
+# shellcheck source=/dev/null
+[[ -r $conf ]] && . "$conf"
+# Name: EMBERDESK_NAME, else the first name from the account's full name, else $USER.
+name="${EMBERDESK_NAME:-}"
+if [[ -z $name ]]; then
+    gecos="$(getent passwd "$USER" | cut -d: -f5 | cut -d, -f1)"
+    name="${gecos%% *}"
+    name="${name:-$USER}"
+fi
+hour=$(date +%-H)
+if ((hour >= 5 && hour < 12)); then
+    echo "Good morning, $name"
+elif ((hour >= 12 && hour < 18)); then
+    echo "Good afternoon, $name"
+else
+    echo "Good evening, $name"
+fi

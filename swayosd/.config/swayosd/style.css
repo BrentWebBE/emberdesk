@@ -1,0 +1,50 @@
+/* Emberdesk OSD: a small matte pill near the bottom. Neutral fill: the bar
+ * shows a level, not a toggle, so no accent. */
+@import url("../emberdesk/colors.css");
+
+window#osd {
+    border-radius: 14px;
+    border: 1px solid @rule;
+    background: alpha(@paper-2, 0.96);
+}
+window#osd #container {
+    margin: 12px 18px;
+}
+window#osd image,
+window#osd label {
+    color: @ink;
+    font-family: "Rethink Sans", "Adwaita Sans";
+    font-size: 11pt;
+}
+window#osd progressbar:disabled,
+window#osd image:disabled {
+    opacity: 0.45;
+}
+window#osd progressbar,
+window#osd segmentedprogress {
+    min-height: 6px;
+    min-width: 180px;
+    border-radius: 999px;
+    background: transparent;
+    border: none;
+}
+window#osd trough,
+window#osd segment {
+    min-height: inherit;
+    border-radius: inherit;
+    border: none;
+    background: @rule;
+}
+window#osd progress,
+window#osd segment.active {
+    min-height: inherit;
+    border-radius: inherit;
+    border: none;
+    background: @ink-2;
+}
+window#osd segment {
+    margin-left: 6px;
+}
+window#osd segment:first-child {
+    margin-left: 0;
+}

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-windows: window switcher (all workspaces), most recent first.
+set -euo pipefail
+
+windows="$(niri msg --json windows)"
+workspaces="$(niri msg --json workspaces)"
+
+if [[ $(jq 'map(select(.app_id != "emberdesk.dropdown")) | length' <<<"$windows") == 0 ]]; then
+    notify-send -a Emberdesk "No open windows"
+    exit 0
+fi
+
+# id \t label \0icon\x1f app-id   (label: "Title — App · workspace N").
+# Piped, never stored: bash strings can't hold the NUL of the icon marker.
+id="$(jq -r --argjson ws "$workspaces" '
+    ($ws | map({key: (.id | tostring), value: (.name // (.idx | tostring))}) | from_entries) as $wsn
+    | sort_by(-(.focus_timestamp.secs // 0), -(.focus_timestamp.nanos // 0))
+    | .[]
+    | select(.app_id != "emberdesk.dropdown")
+    | "\(.id)\t\(.title // "" | gsub("\t"; " "))  —  \(.app_id // "?")  ·  workspace \($wsn[(.workspace_id | tostring)] // "?")\u0000icon\u001f\(.app_id // "application-x-executable" | ascii_downcase),\(.app_id // ""),application-x-executable"
+' <<<"$windows" |
+    fuzzel --dmenu --only-match --with-nth=2 --accept-nth=1 --prompt="󱂬  " \
+        --placeholder="Search windows" || true)"
+[[ -n $id ]] && niri msg action focus-window --id "$id"
+exit 0

@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-projects: open a project from ~/dev on its own niri workspace, named
+# after the project, with EMBERDESK_EDITOR (settings.conf, default: code) and a
+# Ghostty in that folder. Opening it again jumps back there.
+#
+#   emberdesk-projects            pick a project (fuzzel; Walker uses its own
+#                             menu, ~/.config/elephant/menus/emberdesk-projects.lua)
+#   emberdesk-projects open DIR   open DIR directly
+set -euo pipefail
+
+ROOT="${EMBERDESK_PROJECTS_DIR:-$HOME/dev}"
+# Personal settings (name, location, editor…): ~/.config/emberdesk/settings.conf
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/emberdesk/settings.conf"
+# shellcheck source=/dev/null
+[[ -r $conf ]] && . "$conf"
+EDITOR_CMD="${EMBERDESK_EDITOR:-code}"
+
+open_project() {
+    local dir=${1%/} name ws target
+    [[ -d $dir ]] || { notify-send -a Emberdesk "Projects" "$dir does not exist"; exit 1; }
+    name=${dir##*/}
+    ws="$(niri msg --json workspaces)"
+
+    # Already open: go there. Its windows are still there, unless they were
+    # all closed; then reopen them.
+    if jq -e --arg n "$name" 'any(.[]; .name == $n)' <<<"$ws" >/dev/null; then
+        niri msg action focus-workspace "$name"
+        if jq -e --arg n "$name" 'any(.[]; .name == $n and .active_window_id != null)' <<<"$ws" >/dev/null; then
+            return 0
+        fi
+    else
+        # Use the focused workspace if it's empty, otherwise the empty one niri
+        # keeps at the end of the output.
+        target="$(jq -r '
+            (.[] | select(.is_focused)) as $f
+            | if ($f.active_window_id == null and $f.name == null) then $f.idx
+              else ([.[] | select(.output == $f.output and .active_window_id == null and .name == null)]
+                    | max_by(.idx) | .idx) end' <<<"$ws")"
+        niri msg action focus-workspace "$target"
+        niri msg action set-workspace-name "$name"
+    fi
+
+    # shellcheck disable=SC2086  # EMBERDESK_EDITOR may carry arguments ("code -n")
+    setsid -f $EDITOR_CMD "$dir" >/dev/null 2>&1
+    setsid -f ghostty --working-directory="$dir" >/dev/null 2>&1
+}
+
+if [[ ${1:-} == open ]]; then
+    open_project "${2:?usage: emberdesk-projects open DIR}"
+    exit 0
+fi
+
+[[ -d $ROOT ]] || { notify-send -a Emberdesk "Projects" "$ROOT does not exist"; exit 1; }
+
+# Most recently modified first; git repos get a git icon. Piped, never
+# stored: bash strings can't hold the NUL of the icon marker.
+name="$(find "$ROOT" -mindepth 1 -maxdepth 1 -type d ! -name '.*' -printf '%T@\t%f\n' |
+    sort -rn | cut -f2 | while IFS= read -r name; do
+        if [[ -d $ROOT/$name/.git ]]; then icon=git; else icon=folder; fi
+        printf '%s\0icon\x1f%s,folder\n' "$name" "$icon"
+    done | fuzzel --dmenu --only-match --prompt="󰉋  " --placeholder="Project openen" || true)"
+[[ -n $name && -d $ROOT/$name ]] || exit 0
+open_project "$ROOT/$name"

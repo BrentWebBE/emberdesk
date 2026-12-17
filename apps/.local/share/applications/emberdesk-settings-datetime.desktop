@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Date & Time
+Comment=Emberdesk settings
+Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings date-time"
+Icon=preferences-system-time
+Keywords=date;time;clock;timezone;
+Categories=Settings;
+OnlyShowIn=niri;
+StartupNotify=false

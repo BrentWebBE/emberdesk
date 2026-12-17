@@ -1,0 +1,29 @@
+# Emberdesk Ghostty. Colours: generated from ~/.config/emberdesk/colors.css.
+config-file = ?~/.config/emberdesk/generated/ghostty
+
+font-family = "JetBrainsMono Nerd Font"
+font-size = 11
+font-feature = calt
+font-feature = liga
+adjust-cell-height = 8%
+
+# Kept from the previous config
+shell-integration = zsh
+confirm-close-surface = false
+
+# Window: Libadwaita headerbar coloured like the terminal, matte padding.
+window-theme = ghostty
+window-padding-x = 12
+window-padding-y = 10
+window-padding-balance = true
+window-padding-color = extend
+# Normal headerbar: its empty space drags the window (the tab-style bar
+# is all tabs, so there was nothing to grab).
+gtk-titlebar-style = native
+window-decoration = auto
+
+cursor-style = bar
+cursor-style-blink = true
+mouse-hide-while-typing = true
+copy-on-select = clipboard
+app-notifications = no-clipboard-copy

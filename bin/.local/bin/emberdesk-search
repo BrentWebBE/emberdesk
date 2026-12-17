@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-search: Emberdesk's search box. Walker (backed by Elephant) when it's
+# running, otherwise the fuzzel scripts it replaced, so the binds keep working
+# if Elephant is missing or broken (its development is on hold).
+#
+# Usage: emberdesk-search [apps|emoji|windows|projects|files|sessions]
+set -euo pipefail
+
+mode=${1:-apps}
+bin="$HOME/.local/bin"
+
+if command -v walker >/dev/null && pgrep -u "$UID" -x elephant >/dev/null; then
+    case $mode in
+        apps) exec walker ;;
+        emoji) exec walker -m symbols ;;
+        windows) exec walker -m windows ;;
+        projects) exec walker -m menus:emberdesk-projects ;;
+        files) exec walker -m files ;;
+        sessions) exec walker -m nirisessions ;;
+        *) printf 'emberdesk-search: unknown mode %s\n' "$mode" >&2; exit 2 ;;
+    esac
+fi
+
+case $mode in
+    apps|files|sessions) exec "$bin/emberdesk-launch" ;;
+    emoji) exec "$bin/emberdesk-emoji" ;;
+    windows) exec "$bin/emberdesk-windows" ;;
+    projects) exec "$bin/emberdesk-projects" ;;
+    *) printf 'emberdesk-search: unknown mode %s\n' "$mode" >&2; exit 2 ;;
+esac

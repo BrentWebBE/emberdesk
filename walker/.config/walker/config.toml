@@ -1,0 +1,67 @@
+# Emberdesk: Walker (launcher UI). Data comes from Elephant (~/.config/elephant).
+# Opened through ~/.local/bin/emberdesk-search, which falls back to the fuzzel
+# scripts when Elephant isn't running.
+theme = "emberdesk"
+close_when_open = true
+click_to_close = true
+single_click_activation = true
+selection_wrap = true
+hide_action_hints = false
+hide_action_hints_dmenu = true
+keybind_symbols = true
+global_argument_delimiter = "#"
+exact_search_prefix = "'"
+
+[placeholders]
+"default" = { input = "Search", list = "No results" }
+"desktopapplications" = { input = "Search apps", list = "No apps found" }
+"symbols" = { input = "Search emoji", list = "No emoji found" }
+"windows" = { input = "Windows", list = "No windows" }
+"files" = { input = "Search files", list = "No files found" }
+"menus:emberdesk-projects" = { input = "Open project", list = "No projects in ~/dev" }
+"nirisessions" = { input = "Start session", list = "No sessions (see ~/.config/elephant/nirisessions.toml)" }
+
+[columns]
+"symbols" = 6
+
+[providers]
+default = ["desktopapplications", "calc", "websearch"]
+empty = ["desktopapplications"]
+max_results = 40
+
+# Same prefixes as Emberdesk's fuzzel launcher, plus a few new ones.
+[[providers.prefixes]]
+prefix = "="
+provider = "calc"
+
+[[providers.prefixes]]
+prefix = "?"
+provider = "websearch"
+
+[[providers.prefixes]]
+prefix = "/"
+provider = "files"
+
+[[providers.prefixes]]
+prefix = "."
+provider = "symbols"
+
+[[providers.prefixes]]
+prefix = "$"
+provider = "windows"
+
+[[providers.prefixes]]
+prefix = "~"
+provider = "menus:emberdesk-projects"
+
+[[providers.prefixes]]
+prefix = "!"
+provider = "nirisessions"
+
+[[providers.prefixes]]
+prefix = ">"
+provider = "niriactions"
+
+[[providers.prefixes]]
+prefix = ";"
+provider = "providerlist"

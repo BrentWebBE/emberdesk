@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-wifi: Wi-Fi TUI (wifitui, NetworkManager) in a floating Ghostty.
+# Focuses the existing one instead of opening a second.
+set -euo pipefail
+id="$(niri msg --json windows 2>/dev/null | jq -r '.[] | select(.app_id == "emberdesk.wifi") | .id' | head -n1)"
+if [[ -n $id ]]; then
+    exec niri msg action focus-window --id "$id"
+fi
+if command -v wifitui >/dev/null; then
+    exec ghostty --class=emberdesk.wifi --title="Wi-Fi" -e wifitui
+else
+    exec ghostty --class=emberdesk.wifi --title="Wi-Fi" -e nmtui
+fi

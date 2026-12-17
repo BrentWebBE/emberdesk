@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-cosmic-apply: theme the COSMIC apps Emberdesk uses inside niri (Files,
+# Settings). libcosmic apps read their theme from ~/.config/cosmic, so this
+# writes COSMIC's dark theme there with emberdesk-cosmic-theme (colors.css ->
+# builder + computed theme, as cosmic-settings itself writes them). Running
+# COSMIC apps pick it up live. Nothing outside ~/.config/cosmic is touched.
+#
+# Usage: emberdesk-cosmic-apply [--dir EMBERDESK_DIR]   (default ~/.config/emberdesk)
+set -euo pipefail
+
+die() { printf 'emberdesk-cosmic-apply: %s\n' "$*" >&2; exit 1; }
+
+dir="${XDG_CONFIG_HOME:-$HOME/.config}/emberdesk"
+while (($#)); do
+    case $1 in
+        --dir) dir=${2:?--dir needs a value}; shift 2 ;;
+        -h|--help) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        *) die "unknown argument: $1" ;;
+    esac
+done
+
+bin_dir=$(dirname "$(readlink -f "$0")")
+theme_tool=$(command -v emberdesk-cosmic-theme || true)
+[[ -n $theme_tool ]] || theme_tool="$bin_dir/emberdesk-cosmic-theme"
+[[ -x $theme_tool ]] || die "emberdesk-cosmic-theme not found (built and installed by install.sh)"
+[[ -r $dir/colors.css ]] || die "$dir/colors.css not found"
+
+"$theme_tool" "$dir/colors.css"

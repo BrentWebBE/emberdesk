@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-nightlight: night light (wlsunset).
+# Location: EMBERDESK_LAT / EMBERDESK_LON in settings.conf (sunset/sunrise follow it);
+# without them fixed times are used (19:30 → 07:00).
+#
+# Usage: emberdesk-nightlight [on|off|toggle]   (default: toggle)
+#        emberdesk-nightlight --is-on            exit 0 when running
+set -euo pipefail
+
+# Personal settings (name, location, editor…): ~/.config/emberdesk/settings.conf
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/emberdesk/settings.conf"
+# shellcheck source=/dev/null
+[[ -r $conf ]] && . "$conf"
+LAT="${EMBERDESK_LAT:-}"
+LON="${EMBERDESK_LON:-}"
+TEMP_NIGHT=4800
+TEMP_DAY=6500
+
+running() { pgrep -x wlsunset >/dev/null; }
+on() {
+    running && return 0
+    local where=(-S 07:00 -s 19:30)
+    [[ -n $LAT && -n $LON ]] && where=(-l "$LAT" -L "$LON")
+    setsid -f wlsunset "${where[@]}" -t "$TEMP_NIGHT" -T "$TEMP_DAY" >/dev/null 2>&1
+}
+off() { pkill -x wlsunset || true; }
+
+case ${1:-toggle} in
+    on) on ;;
+    off) off ;;
+    toggle) if running; then off; else on; fi ;;
+    --is-on) running ;;
+    *) echo "usage: emberdesk-nightlight [on|off|toggle|--is-on]" >&2; exit 2 ;;
+esac

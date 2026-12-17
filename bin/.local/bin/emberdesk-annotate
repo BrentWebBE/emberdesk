@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-annotate: select an area and annotate it in satty.
+set -euo pipefail
+geom="$(slurp -d -b '#1a171766' -c '#ec5b59' -w 1)" || exit 0
+grim -g "$geom" -t png - | satty --filename - \
+    --output-filename "$HOME/Pictures/Screenshots/Annotatie $(date '+%Y-%m-%d %H-%M-%S').png" \
+    --early-exit --copy-command wl-copy

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Emberdesk
+Comment=adw-gtk3 dark with the Emberdesk (Ember Slate) accent. Used only in the niri session.
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=Emberdesk
+IconTheme=MoreWaita
+CursorTheme=Adwaita

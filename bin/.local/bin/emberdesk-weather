@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-weather: Waybar weather (wttr.in), cached. Prints Waybar JSON; prints
+# an empty text (module hides) when there's no usable data.
+#   emberdesk-weather --open   open the full forecast in the browser
+# Location: EMBERDESK_LOCATION in settings.conf (empty: wttr.in guesses by IP).
+set -uo pipefail
+
+# Personal settings (name, location, editor…): ~/.config/emberdesk/settings.conf
+conf="${XDG_CONFIG_HOME:-$HOME/.config}/emberdesk/settings.conf"
+# shellcheck source=/dev/null
+[[ -r $conf ]] && . "$conf"
+LOCATION="${EMBERDESK_LOCATION:-}"
+loc_url="${LOCATION// /+}"
+if [[ ${1:-} == --open ]]; then
+    exec xdg-open "https://wttr.in/${loc_url}?lang=en"
+fi
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/emberdesk/weather.json"
+MAX_AGE=1800      # refetch after 30 min
+STALE_OK=10800    # keep showing cached data up to 3 h when offline
+
+mkdir -p "$(dirname "$CACHE")"
+now=$(date +%s)
+age=$MAX_AGE
+[[ -s $CACHE ]] && age=$((now - $(stat -c %Y "$CACHE")))
+
+if ((age >= MAX_AGE)); then
+    tmp="$(mktemp "$CACHE.XXXXXX")"
+    if curl -fsS --max-time 8 "https://wttr.in/${loc_url}?format=j1" -o "$tmp" &&
+        jq -e '.current_condition[0].temp_C' "$tmp" >/dev/null 2>&1; then
+        mv -f "$tmp" "$CACHE"
+        age=0
+    else
+        rm -f "$tmp"
+    fi
+fi
+
+if [[ ! -s $CACHE ]] || ((age > STALE_OK)); then
+    echo '{"text": ""}'
+    exit 0
+fi
+
+code=$(jq -r '.current_condition[0].weatherCode' "$CACHE")
+hour=$(date +%-H)
+night=0
+((hour < 7 || hour >= 19)) && night=1
+
+case $code in
+    113) if ((night)); then icon=$'\U000F0594'; else icon=$'\U000F0599'; fi ;;
+    116) if ((night)); then icon=$'\U000F0F31'; else icon=$'\U000F0595'; fi ;;
+    119|122) icon=$'\U000F0590' ;;
+    143|248|260) icon=$'\U000F0591' ;;
+    176|263|266|293|296|353) icon=$'\U000F0597' ;;
+    299|302|305|308|356|359) icon=$'\U000F0596' ;;
+    179|182|185|281|284|311|314|317|350|362|365|374|377) icon=$'\U000F067F' ;;
+    227|230|323|326|329|332|335|338|368|371|392|395) icon=$'\U000F0598' ;;
+    200|386|389) icon=$'\U000F067E' ;;
+    *) icon=$'\U000F0590' ;;
+esac
+
+jq -c --arg icon "$icon" --arg loc "$LOCATION" '
+  (if $loc == "" then (.nearest_area[0].areaName[0].value // "Weather") else $loc end) as $loc
+  | .current_condition[0] as $c
+  | $c.weatherDesc[0].value as $desc
+  | .weather as $w
+  | {
+      text: "\($icon)  \($c.temp_C)°",
+      tooltip: (
+        "\($loc) — \($desc)\n"
+        + "\($c.temp_C)° (feels like \($c.FeelsLikeC)°) · humidity \($c.humidity)% · wind \($c.windspeedKmph) km/h\n"
+        + "Today \($w[0].mintempC)°–\($w[0].maxtempC)° · Tomorrow \($w[1].mintempC)°–\($w[1].maxtempC)°"
+      ),
+      class: "weather"
+    }' "$CACHE"

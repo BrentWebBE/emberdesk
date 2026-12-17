@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-updates: pending updates (repos via checkupdates, AUR via paru -Qua)
+# as Waybar JSON. Empty text (hidden) at 0. Click handler runs paru.
+set -uo pipefail
+
+repo="$(checkupdates 2>/dev/null || true)"
+aur="$(paru -Qua 2>/dev/null || true)"
+
+count() { if [[ -z $1 ]]; then echo 0; else wc -l <<<"$1"; fi; }
+nr=$(count "$repo")
+na=$(count "$aur")
+total=$((nr + na))
+
+if ((total == 0)); then
+    echo '{"text": ""}'
+    exit 0
+fi
+
+list="$(printf '%s\n%s\n' "$repo" "$aur" | sed '/^$/d' | head -n 25 | awk '{print $1 "  " $2 " → " $4}')"
+((total > 25)) && list+=$'\n…'
+jq -cn --arg icon $'\U000F03D7' --argjson total "$total" --argjson nr "$nr" \
+    --argjson na "$na" --arg list "$list" '{
+      text: $icon,
+      tooltip: "\($total) updates (\($nr) repo, \($na) AUR)\n\n\($list)\n\nClick to update",
+      class: "pending"
+    }'

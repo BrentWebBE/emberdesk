@@ -1,0 +1,198 @@
+// Window and layer rules.
+
+// --- all windows -----------------------------------------------------------
+// Windows float by default, like macOS: centred, free to overlap, move with
+// the title bar or Super+drag. Super+Shift+Space tiles one into the strip.
+// Default size; the rules below set app-specific sizes (later rules win).
+window-rule {
+    open-floating true
+    default-column-width { proportion 0.62; }
+    default-window-height { proportion 0.78; }
+}
+
+window-rule {
+    geometry-corner-radius 12
+    clip-to-geometry true
+}
+
+// --- default widths --------------------------------------------------------
+window-rule {
+    match app-id=r#"^(firefox|librewolf|zen|chromium|google-chrome|brave-browser|vivaldi-stable|org\.mozilla\.firefox)$"#
+    default-column-width { proportion 0.72; }
+    default-window-height { proportion 0.9; }
+}
+window-rule {
+    match app-id=r#"^(com\.mitchellh\.ghostty|kitty|Alacritty|foot|org\.gnome\.Ptyxis|org\.gnome\.Console)$"#
+    default-column-width { proportion 0.45; }
+    default-window-height { proportion 0.55; }
+}
+
+// --- floating --------------------------------------------------------------
+// Dialogs with a parent already open floating in niri; these catch the rest.
+window-rule {
+    // File pickers (GTK portal, Nautilus/GTK dialogs, Qt) in English + Dutch.
+    match app-id=r#"^xdg-desktop-portal-(gnome|gtk)$"#
+    match title=r#"^(Open|Save|Select|Choose|Upload|Openen|Opslaan|Selecteer|Kies|Bestand (openen|opslaan)).*"#
+    match title=r#"^(Properties|Eigenschappen|Preferences|Voorkeuren)$"#
+    open-floating true
+}
+window-rule {
+    // Picture-in-picture (Firefox / Chromium, EN + NL).
+    match title=r#"^(Picture[- ]in[- ][Pp]icture|Beeld[- ]in[- ]beeld)$"#
+    open-floating true
+    default-floating-position x=24 y=24 relative-to="bottom-right"
+    default-column-width { fixed 480; }
+    default-window-height { fixed 270; }
+}
+window-rule {
+    match app-id=r#"^(org\.gnome\.Calculator|qalculate-gtk)$"#
+    open-floating true
+}
+window-rule {
+    // Wi-Fi / Bluetooth TUIs (emberdesk-wifi, emberdesk-bluetooth).
+    match app-id=r#"^emberdesk\.(wifi|bluetooth)$"#
+    open-floating true
+    default-column-width { fixed 760; }
+    default-window-height { fixed 520; }
+}
+window-rule {
+    // Settings and the volume mixer: quick panels, floating like on macOS.
+    match app-id=r#"^com\.system76\.CosmicSettings$"#
+    open-floating true
+    default-column-width { fixed 920; }
+    default-window-height { fixed 700; }
+}
+window-rule {
+    // Monique (Displays): monitor layout editor.
+    match app-id=r#"^com\.github\.monique$"#
+    open-floating true
+    default-column-width { fixed 1100; }
+    default-window-height { fixed 720; }
+}
+window-rule {
+    match app-id=r#"^(com\.saivert\.pwvucontrol|org\.pulseaudio\.pavucontrol)$"#
+    open-floating true
+    default-column-width { fixed 760; }
+    default-window-height { fixed 560; }
+}
+window-rule {
+    // COSMIC dialogs (Files' open/save, Text Editor's file dialog, Store).
+    match app-id=r#"^com\.system76\.Cosmic(FilesDialog|StoreDialog)$"#
+    open-floating true
+}
+window-rule {
+    // COSMIC Files opens at half width; Player floats as a video window.
+    match app-id=r#"^com\.system76\.CosmicFiles$"#
+    default-column-width { proportion 0.55; }
+    default-window-height { proportion 0.65; }
+}
+window-rule {
+    match app-id=r#"^com\.system76\.CosmicPlayer$"#
+    open-floating true
+    default-column-width { fixed 960; }
+    default-window-height { fixed 560; }
+}
+window-rule {
+    // Drop-down terminal (emberdesk-dropdown): floating, centred, ~60% wide.
+    match app-id=r#"^emberdesk\.dropdown$"#
+    open-floating true
+    open-focused true
+    default-column-width { proportion 0.6; }
+    default-window-height { proportion 0.55; }
+    default-floating-position x=0 y=48 relative-to="top"
+}
+
+// --- privacy ---------------------------------------------------------------
+// Hide password managers from screencasts and screen sharing.
+window-rule {
+    match app-id=r#"^(1Password|org\.keepassxc\.KeePassXC|Bitwarden|com\.bitwarden\.desktop|org\.gnome\.World\.Secrets|org\.gnome\.seahorse\.Application)$"#
+    block-out-from "screencast"
+}
+
+// --- layers ----------------------------------------------------------------
+// Wallpaper (swaybg) is the normal background layer inside workspaces.
+// The blurred + dimmed copy (awww, via emberdesk-wallpaper) goes in the
+// overview backdrop only.
+layer-rule {
+    match namespace="^awww"
+    place-within-backdrop true
+}
+
+// Fuzzel: blur, soft shadow, 14px radius.
+layer-rule {
+    match namespace="^launcher$"
+    geometry-corner-radius 14
+    background-effect {
+        blur true
+    }
+    shadow {
+        on
+        softness 30
+        spread 4
+        offset x=0 y=8
+        color "#00000059"
+    }
+}
+
+// Walker (Super+Space): same treatment as fuzzel.
+layer-rule {
+    match namespace="^walker$"
+    background-effect {
+        blur true
+    }
+    shadow {
+        on
+        softness 30
+        spread 4
+        offset x=0 y=8
+        color "#00000059"
+    }
+}
+
+// emberdesk-dock: the surface is exactly the pill, so blur and radius follow it.
+layer-rule {
+    match namespace="^emberdesk-dock$"
+    geometry-corner-radius 14
+    background-effect {
+        blur true
+    }
+    shadow {
+        on
+        softness 24
+        spread 2
+        offset x=0 y=6
+        color "#00000052"
+    }
+}
+
+// emberdesk-panel (drop-downs under the bar): same as the dock.
+layer-rule {
+    match namespace="^emberdesk-panel$"
+    geometry-corner-radius 14
+    background-effect {
+        blur true
+    }
+    shadow {
+        on
+        softness 24
+        spread 2
+        offset x=0 y=6
+        color "#00000052"
+    }
+}
+
+// SwayNC control centre: same treatment. (Not the popups: their layer
+// surface is mostly transparent, and blur would outline the whole area.)
+layer-rule {
+    match namespace="^swaync-control-center$"
+    geometry-corner-radius 14
+    background-effect {
+        blur true
+    }
+}
+
+// Hide notification popups from screencasts.
+layer-rule {
+    match namespace="^swaync-notification-window$"
+    block-out-from "screencast"
+}

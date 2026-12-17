@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Power & Battery
+Comment=Emberdesk settings
+Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings power"
+Icon=battery
+Keywords=power;battery;energy;power profile;
+Categories=Settings;
+OnlyShowIn=niri;
+StartupNotify=false

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Displays
+Comment=Emberdesk settings
+Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings displays"
+Icon=video-display
+Keywords=screen;display;monitor;resolution;scale;
+Categories=Settings;
+OnlyShowIn=niri;
+StartupNotify=false

@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-bluetooth: bluetui in a floating Ghostty (focuses an existing one).
+set -euo pipefail
+id="$(niri msg --json windows 2>/dev/null | jq -r '.[] | select(.app_id == "emberdesk.bluetooth") | .id' | head -n1)"
+if [[ -n $id ]]; then
+    exec niri msg action focus-window --id "$id"
+fi
+exec ghostty --class=emberdesk.bluetooth --title="Bluetooth" -e bluetui

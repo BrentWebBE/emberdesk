@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-ocr: select an area, recognise text (Dutch + English) to clipboard.
+set -euo pipefail
+geom="$(slurp -d -b '#1a171766' -c '#ec5b59' -w 1)" || exit 0
+text="$(grim -g "$geom" -t png - | tesseract stdin stdout -l nld+eng --psm 6 2>/dev/null | sed -e 's/[[:space:]]*$//' -e '/^$/N;/^\n$/D')"
+if [[ -z ${text//[[:space:]]/} ]]; then
+    notify-send -a "Text recognition" -i edit-find "No text found"
+    exit 0
+fi
+printf '%s' "$text" | wl-copy
+notify-send -a "Text recognition" -i edit-copy "Text copied" "$(head -c 160 <<<"$text")"

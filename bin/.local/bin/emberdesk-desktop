@@ -1,0 +1,937 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""emberdesk-desktop: Emberdesk's desktop for niri: icons, widgets, swipes.
+
+A layer-shell surface on the BOTTOM layer: above the wallpaper, below the
+windows, inside the area the bar and dock leave free. One per output; icons
+and widgets go on the first (internal) output.
+
+Icons (~/Desktop, live): files, folders and app shortcuts (.desktop).
+  click selects, double-click / tap opens, drag on empty space selects a
+  group (rubber band), drag icons out to Files or other apps, drop files on
+  the desktop to copy them here (Shift = move). Right-click / long-press:
+  Open, Show in Files, Rename, Copy path, Move to Trash.
+  Keys (after clicking the desktop): Enter open, Delete trash, F2 rename,
+  Ctrl+A select all, Escape clear.
+Background menu: New folder, Open Desktop in Files, Terminal here,
+  Change wallpaper…, Widgets on/off, Settings.
+Widgets (right side): clock, weather, calendar, media, system.
+Swipes on the empty desktop: scroll / two-finger swipe / touch swipe
+  up/down = workspace, left/right = column.
+
+Config: ~/.config/emberdesk/desktop.json  {"widgets": [...], "icons": true}
+Styling: ~/.config/emberdesk/colors.css.
+"""
+
+import os
+import subprocess
+import sys
+
+# gtk4-layer-shell must be loaded before libwayland-client.
+_LS = "/usr/lib/libgtk4-layer-shell.so"
+if os.path.exists(_LS) and _LS not in os.environ.get("LD_PRELOAD", ""):
+    os.environ["LD_PRELOAD"] = f"{_LS} {os.environ.get('LD_PRELOAD', '')}".strip()
+    os.execv(sys.executable, [sys.executable, "-I", *sys.argv])
+# Already loaded now; drop it from the environment so apps launched from
+# here (GTK3 Firefox, JetBrains IDEs…) don't load it too and crash.
+_rest = " ".join(x for x in os.environ.get("LD_PRELOAD", "").split() if x != _LS)
+if _rest:
+    os.environ["LD_PRELOAD"] = _rest
+else:
+    os.environ.pop("LD_PRELOAD", None)
+
+import json  # noqa: E402
+import shutil  # noqa: E402
+import time  # noqa: E402
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk4LayerShell", "1.0")
+gi.require_version("Pango", "1.0")
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, GObject, Gtk, Pango  # noqa: E402
+from gi.repository import Gtk4LayerShell as Layer  # noqa: E402
+try:
+    gi.require_version("GioUnix", "2.0")
+    from gi.repository.GioUnix import DesktopAppInfo  # noqa: E402
+except (ValueError, ImportError):
+    DesktopAppInfo = Gio.DesktopAppInfo
+
+CONFIG_DIR = os.path.join(os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "emberdesk")
+CONFIG_FILE = os.path.join(CONFIG_DIR, "desktop.json")
+SETTINGS_FILE = os.path.join(CONFIG_DIR, "settings.conf")
+
+
+def emberdesk_setting(key, default=""):
+    """KEY=value from settings.conf (shell syntax, simple quoting)."""
+    import shlex
+    try:
+        with open(SETTINGS_FILE, encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if line.startswith(key + "="):
+                    parts = shlex.split(line[len(key) + 1:], comments=True)
+                    return parts[0] if parts else default
+    except (OSError, ValueError):
+        pass
+    return default
+COLORS_CSS = os.path.join(CONFIG_DIR, "colors.css")
+WEATHER_JSON = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")),
+                            "emberdesk", "weather.json")
+BIN = os.path.expanduser("~/.local/bin")
+ALL_WIDGETS = ["clock", "weather", "calendar", "media", "system"]
+ICON_PX = 56
+CELL_W = 104
+SWIPE_MIN = 0.35        # touch swipe: velocity (px/ms) to count as a swipe
+SCROLL_STEP = 1.0       # touchpad: accumulated delta per workspace/column step
+
+
+def desktop_dir():
+    try:
+        out = subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True, timeout=2)
+        path = out.stdout.strip()
+        if path and path != os.path.expanduser("~"):
+            return path
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return os.path.expanduser("~/Desktop")
+
+
+DESKTOP = desktop_dir()
+
+CSS = """
+window.emberdesk-desktop { background: transparent; }
+window.emberdesk-desktop { font-family: "Rethink Sans"; font-size: 11pt; color: @ink; }
+gridview { background: transparent; padding: 16px; }
+gridview > child { background: none; border-radius: 12px; padding: 6px 4px; margin: 2px; }
+gridview > child:hover { background: alpha(@ink, 0.08); }
+gridview > child:selected { background: alpha(@accent, 0.30); }
+gridview > rubberband { background: alpha(@accent, 0.15); border: 1px solid alpha(@accent, 0.6); border-radius: 6px; }
+.icon-name {
+    color: @ink; font-size: 10pt; font-weight: 500;
+    text-shadow: 0 1px 3px alpha(black, 0.8);
+}
+.card {
+    background: alpha(@paper-2, 0.78); border: 1px solid @rule; border-radius: 14px;
+    padding: 14px 16px;
+}
+.card label { color: @ink; }
+.w-time { font-size: 40pt; font-weight: 700; letter-spacing: -1px; }
+.w-date, .w-sub, .w-dim { color: @ink-2; }
+.w-dim { color: @muted; font-size: 10pt; }
+.w-title { font-weight: 700; }
+.w-temp { font-size: 26pt; font-weight: 700; }
+.w-icon { font-family: "JetBrainsMono Nerd Font Propo"; font-size: 28pt; color: @ink-2; }
+.w-btn { background: none; border: none; box-shadow: none; border-radius: 10px; padding: 6px 10px;
+         font-family: "JetBrainsMono Nerd Font Propo"; font-size: 15pt; }
+.w-btn:hover { background: alpha(@ink, 0.08); }
+levelbar trough { background: @paper-3; border: none; border-radius: 99px; min-height: 6px; padding: 0; }
+levelbar block { border: none; border-radius: 99px; min-height: 6px; box-shadow: none; }
+levelbar block.filled { background: @ink-2; }
+levelbar block.empty { background: transparent; }
+calendar { background: none; border: none; padding: 0; color: @ink; }
+calendar > header { border: none; background: none; }
+calendar > header button { background: none; border: none; box-shadow: none; }
+calendar > grid > label.day-name { color: @muted; font-size: 9pt; }
+calendar > grid > label.other-month { color: alpha(@muted, 0.5); }
+calendar > grid > label:selected { background: none; color: @ink; }
+calendar > grid > label.today, calendar > grid > label.today:selected {
+    background: @accent; color: white; border-radius: 8px; font-weight: 700;
+}
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.card { animation: rise 420ms cubic-bezier(.16, 1, .3, 1) both; }
+popover.menu contents { background: @paper-2; border: 1px solid @rule; border-radius: 12px; }
+popover.menu modelbutton:hover { background: @paper-3; }
+popover.rename contents { background: @paper-2; border: 1px solid @rule; border-radius: 12px; padding: 8px; }
+"""
+
+
+def load_config():
+    cfg = {"widgets": list(ALL_WIDGETS), "icons": True}
+    try:
+        with open(CONFIG_FILE, encoding="utf-8") as fh:
+            cfg.update(json.load(fh))
+    except (OSError, ValueError):
+        pass
+    return cfg
+
+
+def save_config(cfg):
+    try:
+        real = os.path.realpath(CONFIG_FILE)
+        os.makedirs(os.path.dirname(real), exist_ok=True)
+        with open(real, "w", encoding="utf-8") as fh:
+            json.dump(cfg, fh, indent=2)
+            fh.write("\n")
+    except OSError as err:
+        print(f"emberdesk-desktop: saving {CONFIG_FILE}: {err}", file=sys.stderr)
+
+
+def detach(argv, cwd=None):
+    try:
+        subprocess.Popen(argv, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    except OSError as err:
+        print(f"emberdesk-desktop: {argv[0]}: {err}", file=sys.stderr)
+
+
+def niri_action(*args):
+    detach(["niri", "msg", "action", *args])
+
+
+def capture(argv):
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=2).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+# --- icons --------------------------------------------------------------------
+
+class Icons:
+    """The ~/Desktop grid: Gtk.DirectoryList -> filter -> sort -> GridView."""
+
+    def __init__(self, shell):
+        self.shell = shell
+        os.makedirs(DESKTOP, exist_ok=True)
+        self.dir = Gtk.DirectoryList.new(
+            "standard::*,thumbnail::path,time::modified,access::can-trash", Gio.File.new_for_path(DESKTOP))
+        self.dir.set_monitored(True)
+        hidden = Gtk.CustomFilter.new(lambda info: not info.get_is_hidden()
+                                      and not info.get_name().startswith("."))
+        filtered = Gtk.FilterListModel.new(self.dir, hidden)
+        sorter = Gtk.CustomSorter.new(self._compare)
+        self.model = Gtk.SortListModel.new(filtered, sorter)
+        self.selection = Gtk.MultiSelection.new(self.model)
+
+        factory = Gtk.SignalListItemFactory()
+        factory.connect("setup", self._setup)
+        factory.connect("bind", self._bind)
+        # The grid fills the whole desktop, so a drag anywhere on empty space
+        # starts a selection (rubber band). As many columns as fit; icons
+        # flow from the top left.
+        self.view = Gtk.GridView(model=self.selection, factory=factory,
+                                 enable_rubberband=True, single_click_activate=False,
+                                 max_columns=64, min_columns=1, hexpand=True, vexpand=True)
+        self.view.set_halign(Gtk.Align.FILL)
+        self.view.set_valign(Gtk.Align.FILL)
+        self.view.connect("activate", lambda _v, pos: self.open_position(pos))
+
+        # Drop files here: copy (Shift: move).
+        drop = Gtk.DropTarget.new(Gdk.FileList, Gdk.DragAction.COPY | Gdk.DragAction.MOVE)
+        drop.connect("drop", self._on_drop)
+        self.view.add_controller(drop)
+
+    @staticmethod
+    def _compare(a, b, *_):
+        # Folders first, then by display name.
+        da = a.get_file_type() == Gio.FileType.DIRECTORY
+        db = b.get_file_type() == Gio.FileType.DIRECTORY
+        if da != db:
+            return Gtk.Ordering.SMALLER if da else Gtk.Ordering.LARGER
+        na, nb = Icons.display_name(a).lower(), Icons.display_name(b).lower()
+        return Gtk.Ordering.SMALLER if na < nb else Gtk.Ordering.LARGER if na > nb else Gtk.Ordering.EQUAL
+
+    @staticmethod
+    def file_of(info):
+        return info.get_attribute_object("standard::file")
+
+    @staticmethod
+    def app_of(info):
+        if info.get_name().endswith(".desktop"):
+            try:
+                return DesktopAppInfo.new_from_filename(Icons.file_of(info).get_path())
+            except (TypeError, GLib.Error):
+                return None
+        return None
+
+    @staticmethod
+    def display_name(info):
+        app = Icons.app_of(info)
+        return app.get_display_name() if app else info.get_display_name()
+
+    def _setup(self, _f, item):
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        box.set_size_request(CELL_W - 12, -1)
+        img = Gtk.Image(pixel_size=ICON_PX)
+        name = Gtk.Label(justify=Gtk.Justification.CENTER, wrap=True,
+                         wrap_mode=Pango.WrapMode.WORD_CHAR, lines=2,
+                         ellipsize=Pango.EllipsizeMode.END, max_width_chars=12)
+        name.add_css_class("icon-name")
+        box.append(img)
+        box.append(name)
+        item.set_child(box)
+
+        drag = Gtk.DragSource(actions=Gdk.DragAction.COPY | Gdk.DragAction.MOVE)
+        drag.connect("prepare", self._drag_prepare, item)
+        box.add_controller(drag)
+
+        menu = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
+        menu.connect("pressed", lambda g, n, x, y: self._item_menu(item, box, x, y))
+        box.add_controller(menu)
+        hold = Gtk.GestureLongPress(touch_only=True)
+        hold.connect("pressed", lambda g, x, y: (g.set_state(Gtk.EventSequenceState.CLAIMED),
+                                                 self._item_menu(item, box, x, y)))
+        box.add_controller(hold)
+        # Touch: a tap opens right away (no double-tap on a touchscreen).
+        tap = Gtk.GestureClick(touch_only=True)
+        tap.connect("released", lambda g, n, x, y: self.open_position(item.get_position()))
+        box.add_controller(tap)
+
+    def _bind(self, _f, item):
+        info = item.get_item()
+        box = item.get_child()
+        img, name = box.get_first_child(), box.get_last_child()
+        app = self.app_of(info)
+        thumb = info.get_attribute_byte_string("thumbnail::path")
+        preview = self.preview(info)
+        if preview is not None:
+            img.set_from_paintable(preview)
+        elif thumb and os.path.exists(thumb):
+            img.set_from_file(thumb)
+        elif app and app.get_icon():
+            img.set_from_gicon(app.get_icon())
+        elif info.get_icon():
+            img.set_from_gicon(info.get_icon())
+        name.set_text(self.display_name(info))
+        box.set_tooltip_text(self.display_name(info))
+
+    _previews = {}
+
+    def preview(self, info):
+        """A small picture of an image file (cached by path + mtime)."""
+        ctype = info.get_content_type() or ""
+        if not ctype.startswith("image/") or info.get_size() > 40_000_000:
+            return None
+        path = self.file_of(info).get_path()
+        key = (path, info.get_attribute_uint64("time::modified"))
+        if key not in self._previews:
+            try:
+                pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, ICON_PX, ICON_PX, True)
+                self._previews[key] = Gdk.Texture.new_for_pixbuf(pix)
+            except GLib.Error:
+                self._previews[key] = None
+        return self._previews[key]
+
+    # opening
+    def info_at(self, pos):
+        return self.model.get_item(pos)
+
+    def open_info(self, info):
+        app = self.app_of(info)
+        ctx = Gdk.Display.get_default().get_app_launch_context()
+        try:
+            if app:
+                app.launch([], ctx)
+            else:
+                Gio.AppInfo.launch_default_for_uri(self.file_of(info).get_uri(), ctx)
+        except GLib.Error as err:
+            print(f"emberdesk-desktop: open {info.get_name()}: {err.message}", file=sys.stderr)
+
+    def open_position(self, pos):
+        info = self.info_at(pos)
+        if info:
+            self.open_info(info)
+
+    def selected_infos(self):
+        bits = self.selection.get_selection()
+        out = []
+        for i in range(bits.get_size()):
+            info = self.model.get_item(bits.get_nth(i))
+            if info:
+                out.append(info)
+        return out
+
+    def _select_only(self, item):
+        if not self.selection.is_selected(item.get_position()):
+            self.selection.select_item(item.get_position(), True)
+
+    # drag + drop
+    def _drag_prepare(self, source, x, y, item):
+        self._select_only(item)
+        files = [self.file_of(i) for i in self.selected_infos()]
+        if not files:
+            return None
+        return Gdk.ContentProvider.new_for_value(
+            GObject.Value(Gdk.FileList, Gdk.FileList.new_from_array(files)))
+
+    def _on_drop(self, target, value, x, y):
+        files = value.get_files() if hasattr(value, "get_files") else []
+        drop = target.get_current_drop()
+        move = bool(drop) and drop.get_actions() == Gdk.DragAction.MOVE   # Shift-drag
+        dest_dir = Gio.File.new_for_path(DESKTOP)
+        for f in files:
+            src = f.get_path()
+            if not src or os.path.dirname(os.path.abspath(src)) == os.path.abspath(DESKTOP):
+                continue
+            dest = dest_dir.get_child(os.path.basename(src)).get_path()
+            if os.path.exists(dest):
+                base, ext = os.path.splitext(dest)
+                dest = f"{base} ({time.strftime('%H%M%S')}){ext}"
+            try:
+                if move:
+                    shutil.move(src, dest)
+                elif os.path.isdir(src):
+                    shutil.copytree(src, dest, symlinks=True)
+                else:
+                    shutil.copy2(src, dest)
+            except OSError as err:
+                print(f"emberdesk-desktop: drop {src}: {err}", file=sys.stderr)
+        return True
+
+    # menus
+    def _item_menu(self, item, widget, x, y):
+        self._select_only(item)
+        infos = self.selected_infos()
+        if not infos:
+            return
+        many = len(infos) > 1
+        acts = Gio.SimpleActionGroup()
+        menu = Gio.Menu()
+
+        def add(section, label, name, fn):
+            a = Gio.SimpleAction.new(name, None)
+            a.connect("activate", lambda *_: fn())
+            acts.add_action(a)
+            section.append(label, f"icon.{name}")
+
+        main = Gio.Menu()
+        add(main, f"Open {len(infos)} items" if many else "Open", "open",
+            lambda: [self.open_info(i) for i in infos])
+        add(main, "Show in Files", "show", lambda: self.show_in_files(infos[0]))
+        menu.append_section(None, main)
+        edit = Gio.Menu()
+        if not many:
+            add(edit, "Rename…", "rename", lambda: self.rename(infos[0], widget))
+        add(edit, "Copy path", "path", lambda: self.copy_paths(infos))
+        add(edit, f"Move {len(infos)} items to Trash" if many else "Move to Trash", "trash",
+            lambda: self.trash(infos))
+        menu.append_section(None, edit)
+        self.shell.popup(menu, acts, "icon", widget, x, y)
+
+    def show_in_files(self, info):
+        detach(["cosmic-files", self.file_of(info).get_path()] if shutil.which("cosmic-files")
+               else ["xdg-open", DESKTOP])
+
+    def copy_paths(self, infos):
+        text = "\n".join(self.file_of(i).get_path() for i in infos)
+        Gdk.Display.get_default().get_clipboard().set(text)
+
+    def trash(self, infos):
+        for i in infos:
+            try:
+                self.file_of(i).trash(None)
+            except GLib.Error as err:
+                print(f"emberdesk-desktop: trash {i.get_name()}: {err.message}", file=sys.stderr)
+
+    def rename(self, info, anchor):
+        self.shell.ask_name(anchor, "Rename", self.display_name(info) if not self.app_of(info)
+                            else info.get_name(),
+                            lambda new: self._do_rename(info, new))
+
+    def _do_rename(self, info, new):
+        if not new or "/" in new:
+            return
+        try:
+            self.file_of(info).set_display_name(new, None)
+        except GLib.Error as err:
+            print(f"emberdesk-desktop: rename: {err.message}", file=sys.stderr)
+
+    def new_folder(self, anchor):
+        def make(name):
+            if name and "/" not in name:
+                path = os.path.join(DESKTOP, name)
+                try:
+                    os.makedirs(path, exist_ok=False)
+                except OSError as err:
+                    print(f"emberdesk-desktop: new folder: {err}", file=sys.stderr)
+        self.shell.ask_name(anchor, "New folder", "New folder", make)
+
+    def key(self, keyval, state):
+        ctrl = state & Gdk.ModifierType.CONTROL_MASK
+        infos = self.selected_infos()
+        if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and infos:
+            for i in infos:
+                self.open_info(i)
+        elif keyval == Gdk.KEY_Delete and infos:
+            self.trash(infos)
+        elif keyval == Gdk.KEY_F2 and len(infos) == 1:
+            self.rename(infos[0], self.view)
+        elif ctrl and keyval in (Gdk.KEY_a, Gdk.KEY_A):
+            self.selection.select_all()
+        elif keyval == Gdk.KEY_Escape:
+            self.selection.unselect_all()
+        else:
+            return False
+        return True
+
+
+# --- widgets ------------------------------------------------------------------
+
+def lab(text="", *classes, xalign=0.0):
+    w = Gtk.Label(label=text, xalign=xalign)
+    for c in classes:
+        w.add_css_class(c)
+    return w
+
+
+class Widgets:
+    def __init__(self, shell, names):
+        self.shell = shell
+        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12,
+                           halign=Gtk.Align.END, valign=Gtk.Align.START,
+                           margin_top=16, margin_end=16, width_request=300)
+        self.updaters = []
+        for name in names:
+            build = getattr(self, f"_w_{name}", None)
+            if build:
+                card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+                card.add_css_class("card")
+                build(card)
+                self.box.append(card)
+        self.tick()
+        self._timer = GLib.timeout_add_seconds(2, self.tick)
+
+    def tick(self):
+        for fn in self.updaters:
+            try:
+                fn()
+            except Exception as err:  # a widget must never take the desktop down
+                print(f"emberdesk-desktop: widget: {err}", file=sys.stderr)
+        return GLib.SOURCE_CONTINUE
+
+    def stop(self):
+        if self._timer:
+            GLib.source_remove(self._timer)
+            self._timer = 0
+
+    def _w_clock(self, card):
+        t, d = lab("", "w-time"), lab("", "w-date")
+        card.append(t)
+        card.append(d)
+
+        def upd():
+            now = GLib.DateTime.new_now_local()
+            t.set_text(now.format("%H:%M"))
+            d.set_text(now.format("%A, %-d %B"))
+        self.updaters.append(upd)
+
+    def _w_weather(self, card):
+        row = Gtk.Box(spacing=12)
+        icon, temp = lab("", "w-icon"), lab("", "w-temp")
+        row.append(icon)
+        row.append(temp)
+        desc, extra = lab("", "w-sub"), lab("", "w-dim")
+        place = lab("Weather", "w-dim")
+        card.append(place)
+        card.append(row)
+        card.append(desc)
+        card.append(extra)
+        state = {"mtime": 0}
+        glyphs = {"113": "󰖙", "116": "󰖕", "119": "󰖐", "122": "󰖐", "143": "󰖑", "248": "󰖑",
+                  "260": "󰖑", "176": "󰖗", "263": "󰖗", "266": "󰖗", "293": "󰖗", "296": "󰖗",
+                  "353": "󰖗", "200": "󰖓", "386": "󰖓", "389": "󰖓"}
+
+        def upd():
+            try:
+                mtime = os.path.getmtime(WEATHER_JSON)
+            except OSError:
+                card.set_visible(False)
+                return
+            if mtime == state["mtime"]:
+                return
+            state["mtime"] = mtime
+            with open(WEATHER_JSON, encoding="utf-8") as fh:
+                data = json.load(fh)
+            c = data["current_condition"][0]
+            w = data.get("weather", [{}, {}])
+            icon.set_text(glyphs.get(c.get("weatherCode", ""), "󰖐"))
+            temp.set_text(f"{c['temp_C']}°")
+            desc.set_text(c["weatherDesc"][0]["value"])
+            try:
+                area = (emberdesk_setting("EMBERDESK_LOCATION")
+                        or data["nearest_area"][0]["areaName"][0]["value"])
+                place.set_text(f"Weather · {area}")
+            except (KeyError, IndexError, TypeError):
+                place.set_text("Weather")
+            if len(w) > 1:
+                extra.set_text(f"Feels like {c['FeelsLikeC']}°\n"
+                               f"Today {w[0]['mintempC']}–{w[0]['maxtempC']}° · "
+                               f"Tomorrow {w[1]['mintempC']}–{w[1]['maxtempC']}°")
+            card.set_visible(True)
+        self.updaters.append(upd)
+
+    def _w_calendar(self, card):
+        cal = Gtk.Calendar(show_week_numbers=False)
+        card.append(cal)
+        state = {"day": None}
+
+        def upd():
+            now = GLib.DateTime.new_now_local()
+            if now.get_day_of_year() != state["day"]:
+                state["day"] = now.get_day_of_year()
+                if hasattr(cal, "set_date"):
+                    cal.set_date(now)
+                else:
+                    cal.select_day(now)
+        self.updaters.append(upd)
+
+    def _w_media(self, card):
+        title, artist = lab("", "w-title"), lab("", "w-dim")
+        title.set_ellipsize(Pango.EllipsizeMode.END)
+        artist.set_ellipsize(Pango.EllipsizeMode.END)
+        row = Gtk.Box(spacing=4, halign=Gtk.Align.CENTER, margin_top=4)
+        buttons = {}
+        for key, glyph, cmd in (("prev", "󰒮", "previous"), ("play", "󰐊", "play-pause"), ("next", "󰒭", "next")):
+            b = Gtk.Button(label=glyph)
+            b.add_css_class("w-btn")
+            b.connect("clicked", lambda *_, c=cmd: detach(["playerctl", c]))
+            row.append(b)
+            buttons[key] = b
+        card.append(lab("Now playing", "w-dim"))
+        card.append(title)
+        card.append(artist)
+        card.append(row)
+
+        def upd():
+            out = capture(["playerctl", "metadata", "--format", "{{status}}\t{{title}}\t{{artist}}"]).strip()
+            parts = out.split("\t")
+            if len(parts) < 3 or not parts[1]:
+                card.set_visible(False)
+                return
+            card.set_visible(True)
+            title.set_text(parts[1])
+            artist.set_text(parts[2])
+            buttons["play"].set_label("󰏤" if parts[0] == "Playing" else "󰐊")
+        self.updaters.append(upd)
+
+    def _w_system(self, card):
+        card.append(lab("System", "w-dim"))
+        rows = {}
+        for key, name in (("bat", "Battery"), ("cpu", "CPU"), ("mem", "Memory"), ("disk", "Disk")):
+            line = Gtk.Box(spacing=8)
+            n = lab(name, "w-sub")
+            n.set_size_request(70, -1)
+            bar = Gtk.LevelBar(min_value=0, max_value=1, hexpand=True, valign=Gtk.Align.CENTER)
+            for off in ("low", "high", "full"):
+                bar.remove_offset_value(off)
+            v = lab("", "w-dim", xalign=1.0)
+            v.set_width_chars(5)
+            line.append(n)
+            line.append(bar)
+            line.append(v)
+            card.append(line)
+            rows[key] = (line, bar, v)
+        state = {"cpu": None}
+
+        def setrow(key, frac, text):
+            line, bar, v = rows[key]
+            line.set_visible(frac is not None)
+            if frac is not None:
+                bar.set_value(max(0.0, min(1.0, frac)))
+                v.set_text(text)
+
+        def upd():
+            bat = None
+            for b in ("BAT1", "BAT0"):
+                p = f"/sys/class/power_supply/{b}/capacity"
+                if os.path.exists(p):
+                    bat = int(open(p).read().strip())
+                    break
+            setrow("bat", None if bat is None else bat / 100, f"{bat}%" if bat is not None else "")
+            with open("/proc/stat") as fh:
+                f = [int(x) for x in fh.readline().split()[1:]]
+            idle, total = f[3] + f[4], sum(f)
+            if state["cpu"]:
+                di, dt = idle - state["cpu"][0], total - state["cpu"][1]
+                use = 1 - di / dt if dt else 0
+                setrow("cpu", use, f"{round(use * 100)}%")
+            state["cpu"] = (idle, total)
+            mem = {}
+            with open("/proc/meminfo") as fh:
+                for line in fh:
+                    k, v = line.split(":")
+                    mem[k] = int(v.split()[0])
+            used = 1 - mem["MemAvailable"] / mem["MemTotal"]
+            setrow("mem", used, f"{round(used * 100)}%")
+            st = os.statvfs(os.path.expanduser("~"))
+            dused = 1 - st.f_bavail / st.f_blocks
+            setrow("disk", dused, f"{round(dused * 100)}%")
+        self.updaters.append(upd)
+
+
+# --- one desktop surface per output ------------------------------------------------
+
+class Desktop:
+    def __init__(self, shell, monitor, primary):
+        self.shell = shell
+        self._acc = {"x": 0.0, "y": 0.0}
+        self.win = Gtk.Window(application=shell.app)
+        self.win.add_css_class("emberdesk-desktop")
+        Layer.init_for_window(self.win)
+        Layer.set_namespace(self.win, "emberdesk-desktop")
+        Layer.set_layer(self.win, Layer.Layer.BOTTOM)
+        Layer.set_monitor(self.win, monitor)
+        for e in (Layer.Edge.TOP, Layer.Edge.BOTTOM, Layer.Edge.LEFT, Layer.Edge.RIGHT):
+            Layer.set_anchor(self.win, e, True)
+        Layer.set_exclusive_zone(self.win, 0)     # stay inside the bar/dock area
+        Layer.set_keyboard_mode(self.win, Layer.KeyboardMode.ON_DEMAND)
+
+        self.overlay = Gtk.Overlay()
+        self.win.set_child(self.overlay)
+        self.base = Gtk.Box(hexpand=True, vexpand=True)    # empty background
+        self.overlay.set_child(self.base)
+        self.icons = None
+        self.widgets = None
+        if primary:
+            self.build()
+
+        # Background: right-click / long-press menu, swipes, keys.
+        menu = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
+        menu.connect("pressed", self._bg_menu)
+        self.win.add_controller(menu)
+        # Window-level (capture phase): the icon grid covers the background.
+        hold = Gtk.GestureLongPress(touch_only=True)
+        hold.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        hold.connect("pressed", lambda g, x, y: self._bg_menu(g, 1, x, y))
+        self.win.add_controller(hold)
+        scroll = Gtk.EventControllerScroll(
+            flags=Gtk.EventControllerScrollFlags.BOTH_AXES | Gtk.EventControllerScrollFlags.KINETIC)
+        scroll.connect("scroll", self._scroll)
+        scroll.connect("scroll-begin", lambda *_: self._acc.update(x=0.0, y=0.0))
+        self.win.add_controller(scroll)
+        swipe = Gtk.GestureSwipe(touch_only=True)
+        swipe.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        swipe.connect("swipe", self._swipe)
+        self.win.add_controller(swipe)
+        keys = Gtk.EventControllerKey()
+        keys.connect("key-pressed", lambda _c, kv, _code, st: bool(self.icons and self.icons.key(kv, st)))
+        self.win.add_controller(keys)
+        self.win.present()
+
+    def build(self):
+        cfg = self.shell.cfg
+        names = [w for w in cfg.get("widgets", []) if w in ALL_WIDGETS]
+        if cfg.get("icons", True):
+            self.icons = Icons(self.shell)
+            # Leave the widget column free.
+            self.icons.view.set_margin_end(300 + 32 if names else 0)
+            self.overlay.add_overlay(self.icons.view)
+        if names:
+            self.widgets = Widgets(self.shell, names)
+            self.overlay.add_overlay(self.widgets.box)
+
+    def clear(self):
+        if self.icons:
+            self.overlay.remove_overlay(self.icons.view)
+            self.icons = None
+        if self.widgets:
+            self.widgets.stop()
+            self.overlay.remove_overlay(self.widgets.box)
+            self.widgets = None
+
+    def rebuild(self):
+        self.clear()
+        self.build()
+
+    # "slide on it": scroll / two-finger swipe / touch swipe on the empty desktop
+    def _scroll(self, _c, dx, dy):
+        acc = self._acc
+        acc["x"] += dx
+        acc["y"] += dy
+        if abs(acc["y"]) >= SCROLL_STEP and abs(acc["y"]) >= abs(acc["x"]):
+            niri_action("focus-workspace-down" if acc["y"] > 0 else "focus-workspace-up")
+            acc.update(x=0.0, y=0.0)
+        elif abs(acc["x"]) >= SCROLL_STEP:
+            niri_action("focus-column-right" if acc["x"] > 0 else "focus-column-left")
+            acc.update(x=0.0, y=0.0)
+        return True
+
+    def _swipe(self, _g, vx, vy):
+        if max(abs(vx), abs(vy)) < SWIPE_MIN * 1000:
+            return
+        if self.icons:
+            self.icons.selection.unselect_all()   # the finger also drew a rubber band
+        if abs(vy) > abs(vx):
+            # Content follows the finger: swiping up shows the workspace below.
+            niri_action("focus-workspace-down" if vy < 0 else "focus-workspace-up")
+        else:
+            niri_action("focus-column-right" if vx < 0 else "focus-column-left")
+
+    def _bg_menu(self, gesture, _n, x, y):
+        picked = self.win.pick(x, y, Gtk.PickFlags.DEFAULT)
+        if self.icons and picked is not None and picked is not self.icons.view \
+                and picked.is_ancestor(self.icons.view):
+            return      # an icon: its own menu handles it
+        if self.icons:
+            self.icons.selection.unselect_all()
+        acts = Gio.SimpleActionGroup()
+        menu = Gio.Menu()
+
+        def add(section, label, name, fn):
+            a = Gio.SimpleAction.new(name, None)
+            a.connect("activate", lambda *_: fn())
+            acts.add_action(a)
+            section.append(label, f"bg.{name}")
+
+        files = Gio.Menu()
+        if self.icons:
+            add(files, "New folder…", "newfolder", lambda: self.icons.new_folder(self.base))
+        add(files, "Open Desktop in Files", "files",
+            lambda: detach(["cosmic-files", DESKTOP] if shutil.which("cosmic-files") else ["xdg-open", DESKTOP]))
+        add(files, "Open Terminal here", "term", lambda: detach(["ghostty", f"--working-directory={DESKTOP}"]))
+        menu.append_section(None, files)
+        look = Gio.Menu()
+        add(look, "Change wallpaper…", "wall", self.shell.pick_wallpaper)
+        cfg = self.shell.cfg
+        add(look, "Hide widgets" if cfg.get("widgets") else "Show widgets", "widgets", self.shell.toggle_widgets)
+        add(look, "Hide desktop icons" if cfg.get("icons", True) else "Show desktop icons", "icons",
+            self.shell.toggle_icons)
+        menu.append_section(None, look)
+        sys_ = Gio.Menu()
+        add(sys_, "Display settings…", "displays", lambda: detach([os.path.join(BIN, "emberdesk-settings"), "displays"]))
+        add(sys_, "Settings…", "settings", lambda: detach([os.path.join(BIN, "emberdesk-settings")]))
+        menu.append_section(None, sys_)
+        self.shell.popup(menu, acts, "bg", self.base, x, y)
+
+    def destroy(self):
+        if self.widgets:
+            self.widgets.stop()
+        self.win.destroy()
+
+
+class Shell:
+    def __init__(self, app):
+        self.app = app
+        self.cfg = load_config()
+        provider = Gtk.CssProvider()
+        try:
+            with open(COLORS_CSS, encoding="utf-8") as fh:
+                colors = fh.read()
+        except OSError:
+            colors = ""
+        provider.load_from_string(colors + CSS)
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER)
+        self.desktops = {}
+        monitors = Gdk.Display.get_default().get_monitors()
+        # Connector names can arrive after items-changed: settle first.
+        monitors.connect("items-changed", lambda *_: GLib.timeout_add(300, self._sync_once))
+        self.sync()
+
+    def sync(self):
+        monitors = Gdk.Display.get_default().get_monitors()
+        current = [monitors.get_item(i) for i in range(monitors.get_n_items())]
+        for mon in list(self.desktops):
+            if mon not in current:
+                self.desktops.pop(mon).destroy()
+        for mon in current:
+            if mon not in self.desktops:
+                self.desktops[mon] = Desktop(self, mon, False)
+        # Icons + widgets live on one screen: the internal panel (eDP) when it is
+        # on, else the first output. Re-evaluated whenever screens come and go
+        # (lid closed on an external monitor, hot-plug), so they never vanish.
+        primary = self._primary()
+        for d in self.desktops.values():
+            if d is primary and not (d.icons or d.widgets):
+                d.build()
+            elif d is not primary and (d.icons or d.widgets):
+                d.clear()
+
+    def _sync_once(self):
+        self.sync()
+        return GLib.SOURCE_REMOVE
+
+    def rebuild_primary(self):
+        for d in self.desktops.values():
+            if d.icons or d.widgets or d is self._primary():
+                d.rebuild()
+
+    def _primary(self):
+        for mon, d in self.desktops.items():
+            if (mon.get_connector() or "").startswith("eDP"):
+                return d
+        return next(iter(self.desktops.values()), None)
+
+    def toggle_widgets(self):
+        self.cfg["widgets"] = [] if self.cfg.get("widgets") else list(ALL_WIDGETS)
+        save_config(self.cfg)
+        self.rebuild_primary()
+
+    def toggle_icons(self):
+        self.cfg["icons"] = not self.cfg.get("icons", True)
+        save_config(self.cfg)
+        self.rebuild_primary()
+
+    def pick_wallpaper(self):
+        dialog = Gtk.FileDialog(title="Choose a wallpaper")
+        filt = Gtk.FileFilter()
+        filt.set_name("Images")
+        filt.add_mime_type("image/*")
+        store = Gio.ListStore.new(Gtk.FileFilter)
+        store.append(filt)
+        dialog.set_filters(store)
+        pics = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+        if pics:
+            dialog.set_initial_folder(Gio.File.new_for_path(pics))
+
+        def done(dlg, res):
+            try:
+                f = dlg.open_finish(res)
+            except GLib.Error:
+                return
+            if f and f.get_path():
+                detach([os.path.join(BIN, "emberdesk-wallpaper"), f.get_path()])
+        win = self._primary().win if self._primary() else None
+        dialog.open(win, None, done)
+
+    def popup(self, menu, actions, prefix, widget, x, y):
+        pop = Gtk.PopoverMenu.new_from_model(menu)
+        pop.insert_action_group(prefix, actions)
+        pop.set_parent(widget)
+        pop.set_has_arrow(False)
+        rect = Gdk.Rectangle()
+        rect.x, rect.y, rect.width, rect.height = int(x), int(y), 1, 1
+        pop.set_pointing_to(rect)
+        pop.connect("closed", lambda p: GLib.idle_add(p.unparent))
+        pop.popup()
+
+    def ask_name(self, widget, title, initial, done):
+        pop = Gtk.Popover()
+        pop.add_css_class("rename")
+        pop.set_parent(widget)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        box.append(lab(title, "w-title"))
+        entry = Gtk.Entry(text=initial, width_chars=24)
+        box.append(entry)
+        pop.set_child(box)
+
+        def ok(*_):
+            text = entry.get_text().strip()
+            pop.popdown()
+            done(text)
+        entry.connect("activate", ok)
+        pop.connect("closed", lambda p: GLib.idle_add(p.unparent))
+        pop.popup()
+        entry.grab_focus()
+        stem, _ = os.path.splitext(initial)
+        entry.select_region(0, len(stem) if stem else -1)
+
+
+def main():
+    app = Gtk.Application(application_id="be.brentweb.EmberdeskDesktop")
+    state = {}
+
+    def on_activate(application):
+        if "shell" not in state:
+            application.hold()
+            state["shell"] = Shell(application)
+
+    app.connect("activate", on_activate)
+    return app.run([sys.argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

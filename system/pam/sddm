@@ -1,0 +1,28 @@
+#%PAM-1.0
+# Emberdesk: PAM stack for the SDDM login screen (installed by install.sh;
+# the original is kept as /etc/pam.d/sddm.emberdesk-bak).
+#
+# 1. No root or system-account logins (uid < 1000), typed or listed.
+# 2. Face (Howdy). On success the password check is skipped...
+# 3. ...otherwise the normal password check (substack: skipped as one unit).
+# 4. After a face login, pam_emberdesk_keyunlock unseals the TPM-sealed password
+#    so the keyrings below unlock; after a password login it (re)seals it.
+
+auth        required    pam_succeed_if.so uid >= 1000 quiet
+auth        [success=1 default=ignore]  pam_python.so /lib/security/howdy/pam.py
+auth        substack    system-login
+auth        optional    pam_python.so /usr/local/lib/emberdesk/pam_emberdesk_keyunlock.py
+-auth       optional    pam_gnome_keyring.so
+-auth       optional    pam_kwallet5.so
+
+account     required    pam_succeed_if.so uid >= 1000 quiet
+account     include     system-login
+
+password    include     system-login
+-password   optional    pam_gnome_keyring.so    use_authtok
+
+session     optional    pam_keyinit.so          force revoke
+session     include     system-login
+session     optional    pam_python.so /usr/local/lib/emberdesk/pam_emberdesk_keyunlock.py
+-session    optional    pam_gnome_keyring.so    auto_start
+-session    optional    pam_kwallet5.so         auto_start

@@ -1,0 +1,54 @@
+/*
+ * Emberdesk design tokens: "Ember Slate"
+ *
+ * Single source of truth for every colour in Emberdesk.
+ * - Waybar and SwayNC @import this file directly.
+ * - Fuzzel, hyprlock, Ghostty and niri values are generated from it by
+ *   `emberdesk-theme-sync` into ~/.config/emberdesk/generated/. Re-run it after editing.
+ *
+ * Format rule for the sync script: one `@define-color name #rrggbb;` per line.
+ */
+
+/* Surfaces */
+@define-color paper        #1a1717;  /* bar, lock screen */
+@define-color paper-2      #221e1e;  /* fuzzel, swaync, popups, tooltips */
+@define-color paper-3      #2c2727;  /* hover, selected rows */
+@define-color rule         #3a3333;  /* 1px borders / dividers */
+
+/* Text */
+@define-color ink          #f2eded;  /* text */
+@define-color ink-2        #d0c9c8;  /* secondary text */
+@define-color muted        #aba2a1;  /* tertiary text, inactive icons */
+
+/* Accent: Ember red. 60-30-10: active workspace dot, fuzzel selection,
+ * swaync stripe/critical, focused border (~60%), lock ring, text selection,
+ * toggles that are ON. Nothing else. */
+@define-color accent       #ec5b59;
+@define-color accent-hover #f5746f;
+@define-color focus        #f3625f;
+
+/* Status */
+@define-color success      #267543;
+@define-color warning      #ca8a10;
+@define-color error        #ba1e20;
+
+/*
+ * Terminal ANSI palette (Ghostty only). Not part of the shell UI tokens;
+ * warm-tuned to sit on `paper` without competing with the accent.
+ */
+@define-color term-0       #2c2727;
+@define-color term-1       #e0605d;
+@define-color term-2       #8fb573;
+@define-color term-3       #d9a54a;
+@define-color term-4       #7f9fc4;
+@define-color term-5       #c48aa8;
+@define-color term-6       #7fb5ad;
+@define-color term-7       #d0c9c8;
+@define-color term-8       #5e5555;
+@define-color term-9       #f5746f;
+@define-color term-10      #a6c98c;
+@define-color term-11      #e8bc6a;
+@define-color term-12      #9cb8d9;
+@define-color term-13      #d8a3bf;
+@define-color term-14      #98cbc3;
+@define-color term-15      #f2eded;

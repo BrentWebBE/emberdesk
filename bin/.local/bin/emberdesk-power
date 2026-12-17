@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-power: the power menu (lock, suspend, switch user, log out, restart,
+# shut down). Kept as a name for old binds; the menu is emberdesk-panel's
+# "systeem" drop-down.
+exec "$HOME/.local/bin/emberdesk-panel" system

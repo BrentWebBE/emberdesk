@@ -1,0 +1,810 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""emberdesk-dock: Emberdesk's macOS-style dock for niri.
+
+One dock per output, bottom centre. Pinned apps (~/.config/emberdesk-local/dock.json, else ~/.config/emberdesk/dock.json)
+plus running apps, a dot under running apps (accent = focused app).
+
+  click         focus the app (cycle its windows), or launch it
+  middle click  new window
+  right click   menu: its windows, new window, pin/unpin, close
+
+Default: always visible, and it reserves its strip at the bottom, so
+windows end above the dock instead of under it. Super+D (`pkill -USR1 -f
+emberdesk-dock`) switches to auto-hide ("intellihide": shown while nothing
+reaches it and in the Overview, otherwise back via the bottom edge) and
+back; the choice is remembered (~/.local/state/emberdesk/dock-autohide).
+`pkill -USR2 -f emberdesk-dock` shows it for a few seconds (touch gesture).
+
+Window state comes from `niri msg --json event-stream`; actions go through
+`niri msg action`. Styling: ~/.config/emberdesk/colors.css.
+"""
+
+import json
+import os
+import signal
+import subprocess
+import sys
+
+# gtk4-layer-shell must be loaded before libwayland-client.
+_LS = "/usr/lib/libgtk4-layer-shell.so"
+if os.path.exists(_LS) and _LS not in os.environ.get("LD_PRELOAD", ""):
+    os.environ["LD_PRELOAD"] = f"{_LS} {os.environ.get('LD_PRELOAD', '')}".strip()
+    os.execv(sys.executable, [sys.executable, "-I", *sys.argv])
+# Already loaded now; drop it from the environment so apps launched from
+# here (GTK3 Firefox, JetBrains IDEs…) don't load it too and crash.
+_rest = " ".join(x for x in os.environ.get("LD_PRELOAD", "").split() if x != _LS)
+if _rest:
+    os.environ["LD_PRELOAD"] = _rest
+else:
+    os.environ.pop("LD_PRELOAD", None)
+
+import gi  # noqa: E402
+
+gi.require_version("Gtk", "4.0")
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk4LayerShell", "1.0")
+from gi.repository import Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Gtk4LayerShell as Layer  # noqa: E402
+
+CONFIG_DIR = os.path.join(
+    os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")), "emberdesk"
+)
+DOCK_JSON = os.path.join(CONFIG_DIR, "dock.json")
+# Machine-local pins, outside the stowed repo: when present it wins, and
+# pin/unpin always write here so the repo's dock.json stays the default.
+DOCK_LOCAL_JSON = os.path.join(
+    os.environ.get("XDG_CONFIG_HOME", os.path.expanduser("~/.config")),
+    "emberdesk-local", "dock.json")
+# Present = auto-hide mode (Super+D). Default: always visible, and the dock
+# reserves its strip so windows end above it instead of under it.
+AUTOHIDE_FLAG = os.path.join(
+    os.environ.get("XDG_STATE_HOME", os.path.expanduser("~/.local/state")),
+    "emberdesk", "dock-autohide")
+COLORS_CSS = os.path.join(CONFIG_DIR, "colors.css")
+
+DEFAULT_PINNED = [
+    "com.mitchellh.ghostty.desktop",
+    "com.system76.CosmicFiles.desktop",
+    "firefox.desktop",
+    "codium.desktop",
+    "com.system76.CosmicStore.desktop",
+    "emberdesk-settings-main.desktop",
+]
+
+ICON_SIZE = 48
+MARGIN = 8           # gap between dock and screen edge (logical px)
+TOP_STRUT = 50       # Waybar (34 px + 8 px margin) + slack
+HIDE_DELAY_MS = 500  # after the pointer leaves
+SLIDE_MS = 220
+EDGE_H = 4             # bottom-edge trigger strip (hover, or a tap/swipe up)
+TOUCH_SHOW_MS = 4000   # a touch reveal keeps the dock up this long
+DEBUG = bool(os.environ.get("EMBERDESK_DOCK_DEBUG"))
+
+CSS = """
+window.emberdesk-dock, window.emberdesk-dock-edge { background: transparent; }
+window.emberdesk-dock * { font-family: "Rethink Sans"; font-size: 11pt; }
+.dock {
+    background: alpha(@paper-2, 0.88);
+    border: 1px solid @rule;
+    border-radius: 14px;
+    padding: 6px 6px 3px 6px;
+}
+.dock-item {
+    background: none; border: none; box-shadow: none;
+    padding: 4px 4px 0 4px; margin: 0 1px;
+    border-radius: 10px; min-width: 0; min-height: 0;
+    transition: background-color 120ms cubic-bezier(.16, 1, .3, 1);
+}
+.dock-item:hover { background: alpha(@ink, 0.06); }
+.dock-item image { transition: transform 120ms cubic-bezier(.16, 1, .3, 1); }
+.dock-item:hover image { transform: translateY(-3px) scale(1.06); }
+.dock-item:active image { transform: scale(0.94); }
+/* Launching: bounce until the app's window appears (like macOS). */
+@keyframes dock-bounce {
+    0%, 100% { transform: translateY(0); }
+    30%      { transform: translateY(-12px); }
+    55%      { transform: translateY(0); }
+    72%      { transform: translateY(-4px); }
+    86%      { transform: translateY(0); }
+}
+.dock-item.launching image { animation: dock-bounce 900ms ease-out infinite; }
+.dock-dot {
+    min-width: 4px; min-height: 4px; margin: 4px 0 2px 0;
+    border-radius: 99px; background: transparent;
+    transition: all 220ms cubic-bezier(.16, 1, .3, 1);
+}
+.dock-dot.running { background: @muted; }
+.dock-dot.focused { background: @accent; min-width: 14px; }
+.dock-sep { background: @rule; min-width: 1px; margin: 10px 5px 12px 5px; }
+tooltip {
+    background: @paper-2; color: @ink;
+    border: 1px solid @rule; border-radius: 8px;
+}
+tooltip label { font-family: "Rethink Sans"; }
+popover.menu contents {
+    background: @paper-2; border: 1px solid @rule; border-radius: 12px;
+}
+popover.menu modelbutton:hover { background: @paper-3; }
+"""
+
+
+def niri_action(*args):
+    subprocess.Popen(
+        ["niri", "msg", "action", *map(str, args)],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+
+
+def add_to_desktop(app):
+    """Copy the app's launcher into ~/Desktop (emberdesk-desktop shows it)."""
+    src = app.get_filename() if app else None
+    if not src:
+        return
+    try:
+        desk = subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True,
+                              timeout=2).stdout.strip() or os.path.expanduser("~/Desktop")
+        os.makedirs(desk, exist_ok=True)
+        dest = os.path.join(desk, os.path.basename(src))
+        if not os.path.exists(dest):
+            with open(src, "rb") as fin, open(dest, "wb") as fout:
+                fout.write(fin.read())
+            os.chmod(dest, 0o755)
+    except (OSError, subprocess.SubprocessError) as err:
+        print(f"emberdesk-dock: add to desktop: {err}", file=sys.stderr)
+
+
+def load_pinned():
+    path = DOCK_LOCAL_JSON if os.path.exists(DOCK_LOCAL_JSON) else DOCK_JSON
+    try:
+        with open(path) as f:
+            pinned = json.load(f).get("pinned", [])
+        return [p for p in pinned if isinstance(p, str)]
+    except (OSError, ValueError):
+        return list(DEFAULT_PINNED)
+
+
+def save_pinned(pinned):
+    path = DOCK_LOCAL_JSON
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump({"pinned": pinned}, f, indent=4)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+class AppIndex:
+    """Maps niri app ids to desktop entries."""
+
+    def __init__(self):
+        self.by_id = {}
+        self.by_key = {}
+        self.reload()
+        self.monitor = Gio.AppInfoMonitor.get()
+        self.monitor.connect("changed", lambda *_: self.reload())
+
+    def reload(self):
+        self.by_id.clear()
+        self.by_key.clear()
+        for app in Gio.AppInfo.get_all():
+            app_id = app.get_id()
+            if not app_id:
+                continue
+            self.by_id[app_id] = app
+            stem = app_id.removesuffix(".desktop").lower()
+            self.by_key.setdefault(stem, app_id)
+            wm_class = getattr(app, "get_startup_wm_class", lambda: None)()
+            if wm_class:
+                self.by_key[wm_class.lower()] = app_id
+            # Our own Settings launcher stands for COSMIC Settings windows.
+            if app_id == "emberdesk-settings-main.desktop":
+                self.by_key["com.system76.cosmicsettings"] = app_id
+
+    def resolve(self, niri_app_id):
+        """Desktop id for a window's app id, or None."""
+        if not niri_app_id:
+            return None
+        key = niri_app_id.lower()
+        return self.by_key.get(key) or self.by_key.get(key.rsplit(".", 1)[-1])
+
+    def get(self, desktop_id):
+        return self.by_id.get(desktop_id)
+
+
+class Niri:
+    """Window/workspace state from `niri msg --json event-stream`."""
+
+    def __init__(self, on_change):
+        self.on_change = on_change
+        self.windows = {}
+        self.workspaces = {}
+        self.focused = None
+        self.overview = False
+        self.focus_serial = {}  # window id -> increasing focus counter
+        self._serial = 0
+        self._start()
+
+    def _start(self):
+        try:
+            self.proc = Gio.Subprocess.new(
+                ["niri", "msg", "--json", "event-stream"],
+                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
+            )
+        except GLib.Error:
+            GLib.timeout_add_seconds(2, self._restart)
+            return
+        self.stream = Gio.DataInputStream.new(self.proc.get_stdout_pipe())
+        self.stream.read_line_async(GLib.PRIORITY_DEFAULT, None, self._on_line)
+
+    def _restart(self):
+        self._start()
+        return GLib.SOURCE_REMOVE
+
+    def _on_line(self, stream, result):
+        try:
+            line, _ = stream.read_line_finish_utf8(result)
+        except GLib.Error:
+            line = None
+        if line is None:  # niri went away: retry
+            GLib.timeout_add_seconds(2, self._restart)
+            return
+        try:
+            self._handle(json.loads(line))
+        except (ValueError, KeyError, TypeError, AttributeError):
+            pass
+        stream.read_line_async(GLib.PRIORITY_DEFAULT, None, self._on_line)
+
+    def _touch(self, wid):
+        self._serial += 1
+        self.focus_serial[wid] = self._serial
+
+    def _handle(self, event):
+        (kind, data), = event.items()
+        if kind == "WindowsChanged":
+            self.windows = {w["id"]: w for w in data["windows"]}
+            for w in data["windows"]:
+                if w.get("is_focused"):
+                    self.focused = w["id"]
+                    self._touch(w["id"])
+        elif kind == "WindowOpenedOrChanged":
+            w = data["window"]
+            self.windows[w["id"]] = w
+            if w.get("is_focused"):
+                self.focused = w["id"]
+                self._touch(w["id"])
+        elif kind == "WindowClosed":
+            self.windows.pop(data["id"], None)
+            self.focus_serial.pop(data["id"], None)
+            if self.focused == data["id"]:
+                self.focused = None
+        elif kind == "WindowFocusChanged":
+            self.focused = data["id"]
+            if data["id"] is not None:
+                self._touch(data["id"])
+        elif kind == "WindowLayoutsChanged":
+            for wid, layout in data["changes"]:
+                if wid in self.windows:
+                    self.windows[wid]["layout"] = layout
+        elif kind == "WorkspacesChanged":
+            self.workspaces = {ws["id"]: ws for ws in data["workspaces"]}
+        elif kind == "WorkspaceActivated":
+            ws = self.workspaces.get(data["id"])
+            if ws:
+                for other in self.workspaces.values():
+                    if other.get("output") == ws.get("output"):
+                        other["is_active"] = other["id"] == ws["id"]
+        elif kind == "OverviewOpenedOrClosed":
+            self.overview = data["is_open"]
+        else:
+            return
+        self.on_change()
+
+    def active_workspace(self, output):
+        for ws in self.workspaces.values():
+            if ws.get("output") == output and ws.get("is_active"):
+                return ws
+        return None
+
+    def windows_on(self, workspace_id):
+        return [w for w in self.windows.values() if w.get("workspace_id") == workspace_id]
+
+
+class Item:
+    """One app in the dock."""
+
+    def __init__(self, key, app, pinned):
+        self.key = key          # desktop id, or "app:<niri app id>"
+        self.app = app          # Gio.AppInfo or None
+        self.pinned = pinned
+        self.windows = []
+
+    @property
+    def name(self):
+        if self.app:
+            return self.app.get_display_name() or self.app.get_name()
+        return self.key.removeprefix("app:")
+
+
+class Dock:
+    """Dock + bottom-edge trigger for one monitor."""
+
+    def __init__(self, shell, monitor):
+        self.shell = shell
+        self.monitor = monitor
+        self.output = monitor.get_connector()
+        self.hovered = False
+        self.edge_hovered = False
+        self.touch_shown = False
+        self._touch_timer = 0
+        self.menu_open = False
+        self.shown = False
+        self._hide_timer = 0
+
+        # The dock surface: exactly the pill, so niri's blur and corner
+        # radius (layer rule "emberdesk-dock") follow its shape.
+        self.win = Gtk.Window(application=shell.app)
+        self.win.add_css_class("emberdesk-dock")
+        Layer.init_for_window(self.win)
+        Layer.set_namespace(self.win, "emberdesk-dock")
+        Layer.set_layer(self.win, Layer.Layer.TOP)
+        Layer.set_monitor(self.win, monitor)
+        Layer.set_anchor(self.win, Layer.Edge.BOTTOM, True)
+        Layer.set_margin(self.win, Layer.Edge.BOTTOM, MARGIN)
+        Layer.set_keyboard_mode(self.win, Layer.KeyboardMode.NONE)
+        Layer.set_exclusive_zone(self.win, 0)
+
+        self.revealer = Gtk.Revealer(
+            transition_type=Gtk.RevealerTransitionType.SLIDE_UP,
+            transition_duration=SLIDE_MS,
+        )
+        self.revealer.connect("notify::child-revealed", self._on_revealed)
+        self.box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        self.box.add_css_class("dock")
+        self.revealer.set_child(self.box)
+        self.win.set_child(self.revealer)
+
+        motion = Gtk.EventControllerMotion()
+        motion.connect("enter", lambda *_: self._set_hover(True))
+        motion.connect("leave", lambda *_: self._set_hover(False))
+        self.win.add_controller(motion)
+
+        # A thin transparent strip along the bottom edge that reveals the dock.
+        self.edge = Gtk.Window(application=shell.app)
+        self.edge.add_css_class("emberdesk-dock-edge")
+        Layer.init_for_window(self.edge)
+        Layer.set_namespace(self.edge, "emberdesk-dock-edge")
+        Layer.set_layer(self.edge, Layer.Layer.TOP)
+        Layer.set_monitor(self.edge, monitor)
+        Layer.set_anchor(self.edge, Layer.Edge.BOTTOM, True)
+        Layer.set_keyboard_mode(self.edge, Layer.KeyboardMode.NONE)
+        Layer.set_exclusive_zone(self.edge, 0)
+        width = max(200, int(monitor.get_geometry().width * 0.5))
+        self.edge.set_default_size(width, EDGE_H)
+        self.edge.set_size_request(width, EDGE_H)
+        edge_motion = Gtk.EventControllerMotion()
+        edge_motion.connect("enter", lambda *_: self._set_edge(True))
+        edge_motion.connect("leave", lambda *_: self._set_edge(False))
+        self.edge.add_controller(edge_motion)
+        # Touchscreens have no hover: a tap or a swipe up from the bottom
+        # edge lands on the strip and brings the dock up for a while.
+        edge_touch = Gtk.GestureClick(button=0)
+        edge_touch.connect("pressed", lambda *_: self.touch_reveal())
+        self.edge.add_controller(edge_touch)
+        self.edge.present()
+
+        # Any touch on the dock itself keeps it up a little longer.
+        dock_touch = Gtk.GestureClick(button=0)
+        dock_touch.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        dock_touch.connect("pressed", lambda *_: self.touch_shown and self.touch_reveal())
+        self.win.add_controller(dock_touch)
+
+    # --- content ---------------------------------------------------------
+
+    def rebuild(self, items, focused_key):
+        while (child := self.box.get_first_child()) is not None:
+            self.box.remove(child)
+        had_pinned = False
+        for item in items:
+            if not item.pinned and had_pinned:
+                sep = Gtk.Separator(orientation=Gtk.Orientation.VERTICAL)
+                sep.add_css_class("dock-sep")
+                self.box.append(sep)
+                had_pinned = False
+            if item.pinned:
+                had_pinned = True
+            self.box.append(self._button(item, item.key == focused_key))
+        # A layer surface keeps its largest size: after an item leaves (e.g. an
+        # unpinned app closed) the pill kept an empty slot. Shrink to fit.
+        self.win.set_default_size(1, 1)
+        self.win.queue_resize()
+
+    def _button(self, item, focused):
+        button = Gtk.Button()
+        button.add_css_class("dock-item")
+        if item.key in self.shell.launching:
+            button.add_css_class("launching")
+        button.set_tooltip_text(item.name)
+        column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        if item.app and item.app.get_icon():
+            image = Gtk.Image.new_from_gicon(item.app.get_icon())
+        else:
+            image = Gtk.Image.new_from_icon_name(item.key.removeprefix("app:"))
+        image.set_pixel_size(ICON_SIZE)
+        column.append(image)
+        dot = Gtk.Box(halign=Gtk.Align.CENTER)
+        dot.add_css_class("dock-dot")
+        if item.windows:
+            dot.add_css_class("running")
+        if focused:
+            dot.add_css_class("focused")
+        column.append(dot)
+        button.set_child(column)
+
+        # Left click / touch tap: the button's own gesture claims the primary
+        # button, so use its "clicked" signal (a second GestureClick in the
+        # bubble phase never sees the release).
+        button.connect("clicked", lambda *_: (self.shell.activate_item(item), self.end_touch()))
+        # Long-press (touch) = right-click menu.
+        hold = Gtk.GestureLongPress()
+        hold.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        hold.connect("pressed", lambda g, *_: (g.set_state(Gtk.EventSequenceState.CLAIMED),
+                                               self._menu(item, button)))
+        button.add_controller(hold)
+        # Middle / right click: catch them in the capture phase, before the
+        # button's gesture.
+        other = Gtk.GestureClick(button=0)
+        other.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+        other.connect("released", self._on_click, item, button)
+        button.add_controller(other)
+        return button
+
+    def _on_click(self, gesture, _n, _x, _y, item, button):
+        which = gesture.get_current_button()
+        if which == Gdk.BUTTON_MIDDLE:
+            self.shell.launch(item)
+        elif which == Gdk.BUTTON_SECONDARY:
+            self._menu(item, button)
+        else:
+            return
+        gesture.set_state(Gtk.EventSequenceState.CLAIMED)
+
+    def _menu(self, item, button):
+        actions = Gio.SimpleActionGroup()
+        menu = Gio.Menu()
+
+        def add(section, label, name, callback):
+            action = Gio.SimpleAction.new(name, None)
+            action.connect("activate", lambda *_: callback())
+            actions.add_action(action)
+            section.append(label, f"dock.{name}")
+
+        if item.windows:
+            wins = Gio.Menu()
+            for i, w in enumerate(self.shell.by_recency(item.windows)[:10]):
+                title = (w.get("title") or item.name).strip()
+                if len(title) > 48:
+                    title = title[:47] + "…"
+                add(wins, title, f"win{i}", lambda wid=w["id"]: niri_action("focus-window", "--id", wid))
+            menu.append_section(None, wins)
+        main = Gio.Menu()
+        if item.app:
+            add(main, "New window", "new", lambda: self.shell.launch(item))
+            add(main, "Add to desktop", "desk", lambda: add_to_desktop(item.app))
+            if item.pinned:
+                add(main, "Remove from dock", "unpin", lambda: self.shell.set_pinned(item.key, False))
+            else:
+                add(main, "Keep in dock", "pin", lambda: self.shell.set_pinned(item.key, True))
+        if item.windows:
+            label = "Close" if len(item.windows) == 1 else f"Close all {len(item.windows)} windows"
+            add(main, label, "close", lambda: [niri_action("close-window", "--id", w["id"]) for w in item.windows])
+        menu.append_section(None, main)
+
+        popover = Gtk.PopoverMenu.new_from_model(menu)
+        popover.insert_action_group("dock", actions)
+        popover.set_parent(button)
+        popover.set_has_arrow(False)
+        popover.set_position(Gtk.PositionType.TOP)
+        self.menu_open = True
+        popover.connect("closed", self._menu_closed)
+        popover.popup()
+
+    def _menu_closed(self, popover):
+        self.menu_open = False
+        GLib.idle_add(popover.unparent)
+        self.update()
+
+    # --- visibility -------------------------------------------------------
+
+    def _set_hover(self, value):
+        self.hovered = value
+        self.update()
+
+    def touch_reveal(self):
+        self.touch_shown = True
+        if self._touch_timer:
+            GLib.source_remove(self._touch_timer)
+        self._touch_timer = GLib.timeout_add(TOUCH_SHOW_MS, self.end_touch)
+        self.update()
+
+    def end_touch(self):
+        if self._touch_timer:
+            GLib.source_remove(self._touch_timer)
+            self._touch_timer = 0
+        if self.touch_shown:
+            self.touch_shown = False
+            self.update()
+        return GLib.SOURCE_REMOVE
+
+    def _set_edge(self, value):
+        self.edge_hovered = value
+        if value:
+            self.update()
+
+    def overlapped(self):
+        """Does anything on this output's active workspace reach the dock?"""
+        niri = self.shell.niri
+        ws = niri.active_workspace(self.output)
+        if ws is None:
+            return False
+        geo = self.monitor.get_geometry()
+        dock_w = max(self.box.get_width(), 200)
+        dock_h = max(self.box.get_height(), ICON_SIZE + 20)
+        left = (geo.width - dock_w) / 2
+        right = left + dock_w
+        top = geo.height - MARGIN - dock_h - TOP_STRUT  # in work-area coords
+        for w in niri.windows_on(ws["id"]):
+            if not w.get("is_floating"):
+                # Tiled windows always span the full work-area height.
+                return True
+            layout = w.get("layout") or {}
+            pos = layout.get("tile_pos_in_workspace_view")
+            size = layout.get("tile_size")
+            if not pos or not size:
+                return True
+            x, y = pos
+            width, height = size
+            if x < right and x + width > left and y + height > top:
+                return True
+        return False
+
+    def update(self):
+        want = (
+            self.shell.always_show
+            or self.shell.niri.overview
+            or self.hovered
+            or self.edge_hovered
+            or self.touch_shown
+            or self.menu_open
+            or not self.overlapped()
+        )
+        if DEBUG:
+            ws = self.shell.niri.active_workspace(self.output)
+            print(f"[{self.output}] want={want} overview={self.shell.niri.overview} "
+                  f"hover={self.hovered}/{self.edge_hovered} menu={self.menu_open} "
+                  f"ws={ws and ws['id']} wins={len(self.shell.niri.windows_on(ws['id'])) if ws else '-'}",
+                  file=sys.stderr, flush=True)
+        if want:
+            if self._hide_timer:
+                GLib.source_remove(self._hide_timer)
+                self._hide_timer = 0
+            self._show()
+        elif self.shown and not self._hide_timer:
+            self._hide_timer = GLib.timeout_add(HIDE_DELAY_MS, self._hide_now)
+
+    def _show(self):
+        if not self.shown:
+            self.shown = True
+            self.win.set_visible(True)
+            self.revealer.set_reveal_child(True)
+
+    def _hide_now(self):
+        self._hide_timer = 0
+        self.shown = False
+        self.edge_hovered = False
+        self.revealer.set_reveal_child(False)
+        return GLib.SOURCE_REMOVE
+
+    def _on_revealed(self, revealer, _pspec):
+        if not revealer.get_child_revealed() and not self.shown:
+            self.win.set_visible(False)
+        self.reserve()
+
+    def reserve(self):
+        """Always-visible mode: reserve the dock's height at the bottom, so
+        niri tiles windows above it. Auto-hide mode: reserve nothing."""
+        zone = 0
+        if self.shell.always_show and self.shown and self.revealer.get_child_revealed():
+            zone = self.win.get_height()
+        if zone != getattr(self, "_zone", None):
+            self._zone = zone
+            Layer.set_exclusive_zone(self.win, zone)
+
+    def destroy(self):
+        for attr in ("_touch_timer", "_hide_timer"):
+            if getattr(self, attr):
+                GLib.source_remove(getattr(self, attr))
+                setattr(self, attr, 0)
+        self.win.destroy()
+        self.edge.destroy()
+
+
+class Shell:
+    def __init__(self, app):
+        self.app = app
+        self.always_show = not os.path.exists(AUTOHIDE_FLAG)
+        self.pinned = load_pinned()
+        self.apps = AppIndex()
+        self.docks = {}
+        self._queued = False
+        # Apps just launched from the dock: key -> window count at launch.
+        # Their icon bounces until a new window shows up (or 8 s pass).
+        self.launching = {}
+
+        provider = Gtk.CssProvider()
+        colors = ""
+        try:
+            with open(COLORS_CSS) as f:
+                colors = f.read()
+        except OSError:
+            pass
+        provider.load_from_string(colors + CSS)
+        Gtk.StyleContext.add_provider_for_display(
+            Gdk.Display.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_USER
+        )
+
+        self.niri = Niri(self.queue_refresh)
+        monitors = Gdk.Display.get_default().get_monitors()
+        monitors.connect("items-changed", lambda *_: self.sync_monitors())
+        self.sync_monitors()
+        try:
+            gi.require_version("GLibUnix", "2.0")
+            from gi.repository import GLibUnix
+            add = GLibUnix.signal_add
+        except (ValueError, ImportError, AttributeError):  # older PyGObject
+            add = GLib.unix_signal_add
+        add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, self.toggle_always)
+        add(GLib.PRIORITY_DEFAULT, signal.SIGUSR2, self.touch_reveal)
+
+    def sync_monitors(self):
+        monitors = Gdk.Display.get_default().get_monitors()
+        current = {monitors.get_item(i) for i in range(monitors.get_n_items())}
+        for mon in list(self.docks):
+            if mon not in current:
+                self.docks.pop(mon).destroy()
+        for mon in current:
+            if mon not in self.docks and mon.get_connector():
+                self.docks[mon] = Dock(self, mon)
+        self.queue_refresh()
+
+    def touch_reveal(self):
+        """SIGUSR2 (emberdesk-gestures: swipe up from the bottom edge)."""
+        for dock in self.docks.values():
+            dock.touch_reveal()
+        return GLib.SOURCE_CONTINUE
+
+    def toggle_always(self):
+        """Super+D: always visible (windows above the dock) <-> auto-hide.
+        Remembered across logins."""
+        self.always_show = not self.always_show
+        try:
+            if self.always_show:
+                os.remove(AUTOHIDE_FLAG)
+            else:
+                os.makedirs(os.path.dirname(AUTOHIDE_FLAG), exist_ok=True)
+                open(AUTOHIDE_FLAG, "w").close()
+        except OSError:
+            pass
+        for dock in self.docks.values():
+            dock.reserve()
+        self.queue_refresh()
+        return GLib.SOURCE_CONTINUE
+
+    def queue_refresh(self):
+        if not self._queued:
+            self._queued = True
+            GLib.idle_add(self.refresh)
+
+    def items(self):
+        items = {}
+        order = []
+        for key in self.pinned:
+            app = self.apps.get(key)
+            if app is None:
+                continue
+            items[key] = Item(key, app, True)
+            order.append(key)
+        for w in sorted(self.niri.windows.values(), key=lambda w: w["id"]):
+            app_id = w.get("app_id") or ""
+            if app_id == "emberdesk.dropdown":
+                continue  # the drop-down terminal isn't an app window
+            key = self.apps.resolve(app_id) or f"app:{app_id}"
+            if key not in items:
+                items[key] = Item(key, self.apps.get(key), False)
+                order.append(key)
+            items[key].windows.append(w)
+        return [items[k] for k in order]
+
+    def refresh(self):
+        self._queued = False
+        items = self.items()
+        self.current_items = items
+        focused_key = None
+        fw = self.niri.windows.get(self.niri.focused)
+        if fw:
+            focused_key = self.apps.resolve(fw.get("app_id")) or f"app:{fw.get('app_id')}"
+        for i in items:
+            if i.key in self.launching and len(i.windows) > self.launching[i.key]:
+                del self.launching[i.key]
+        signature = ([(i.key, len(i.windows) > 0) for i in items] + [focused_key]
+                     + sorted(self.launching))
+        for dock in self.docks.values():
+            if getattr(dock, "_signature", None) != signature:
+                dock.rebuild(items, focused_key)
+                dock._signature = signature
+            dock.update()
+        return GLib.SOURCE_REMOVE
+
+    def by_recency(self, windows):
+        serial = self.niri.focus_serial
+        return sorted(windows, key=lambda w: serial.get(w["id"], 0), reverse=True)
+
+    def activate_item(self, item):
+        if not item.windows:
+            self.launch(item)
+            return
+        wins = self.by_recency(item.windows)
+        ids = [w["id"] for w in wins]
+        if self.niri.focused in ids and len(ids) > 1:
+            # Already on this app: go to its least recently used window.
+            target = ids[-1]
+        else:
+            target = ids[0]
+        niri_action("focus-window", "--id", target)
+
+    def launch(self, item):
+        if not item.app:
+            return
+        ctx = Gdk.Display.get_default().get_app_launch_context()
+        try:
+            item.app.launch([], ctx)
+        except GLib.Error as err:
+            print(f"emberdesk-dock: {item.name}: {err.message}", file=sys.stderr)
+            return
+        key = item.key
+        self.launching[key] = len(item.windows)
+
+        def give_up():
+            self.launching.pop(key, None)
+            self.queue_refresh()
+            return GLib.SOURCE_REMOVE
+        GLib.timeout_add(8000, give_up)
+        self.queue_refresh()
+
+    def set_pinned(self, key, pinned):
+        if pinned and key not in self.pinned:
+            self.pinned.append(key)
+        elif not pinned and key in self.pinned:
+            self.pinned.remove(key)
+        try:
+            save_pinned(self.pinned)
+        except OSError as err:
+            print(f"emberdesk-dock: saving {DOCK_JSON}: {err}", file=sys.stderr)
+        self.queue_refresh()
+
+
+def main():
+    app = Gtk.Application(application_id="be.brentweb.EmberdeskDock")
+    state = {}
+
+    def on_activate(application):
+        if "shell" not in state:
+            application.hold()  # layer windows alone don't keep it alive
+            state["shell"] = Shell(application)
+
+    app.connect("activate", on_activate)
+    return app.run([sys.argv[0]])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

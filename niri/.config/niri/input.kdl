@@ -1,0 +1,48 @@
+// Input devices. Keyboard: Belgian AZERTY (iso-alternate) first, US QWERTY second.
+// Switch with Super+Alt+Space or by clicking the layout in the bar.
+input {
+    keyboard {
+        xkb {
+            layout "be,us"
+            variant "iso-alternate,"
+        }
+        repeat-delay 300
+        repeat-rate 40
+        numlock
+    }
+
+    touchpad {
+        tap
+        natural-scroll
+        dwt
+        scroll-factor 0.8
+    }
+
+    mouse {
+        accel-profile "flat"
+    }
+
+    // Touchscreen (WDHT1F01:00 2575:0E00) and its stylus: internal panel only.
+    touch {
+        map-to-output "eDP-1"
+    }
+    tablet {
+        map-to-output "eDP-1"
+    }
+
+    workspace-auto-back-and-forth
+}
+
+// Hot corner top-left opens the Overview. 3-finger swipes (workspaces /
+// columns) and the 4-finger swipe for the Overview are niri defaults.
+gestures {
+    hot-corners {
+        top-left
+    }
+}
+
+cursor {
+    xcursor-theme "Adwaita"
+    xcursor-size 24
+    hide-when-typing
+}

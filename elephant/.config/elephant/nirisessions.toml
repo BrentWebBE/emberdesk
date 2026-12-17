@@ -1,0 +1,16 @@
+# "!query" in Walker: start a set of apps, one niri workspace per group.
+# Edit to taste; app_id is what `niri msg windows` shows for the app.
+
+[[sessions]]
+name = "Webwerk"
+
+[[sessions.workspaces]]
+windows = [
+  { command = "code", app_id = "code" },
+  { command = "ghostty", app_id = "com.mitchellh.ghostty" },
+]
+
+[[sessions.workspaces]]
+windows = [
+  { command = "firefox", app_id = "firefox" },
+]

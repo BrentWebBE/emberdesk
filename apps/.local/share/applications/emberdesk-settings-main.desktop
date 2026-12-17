@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Comment=Emberdesk settings
+Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings"
+Icon=org.gnome.Settings
+Keywords=settings;preferences;system;cosmic;
+Categories=Settings;
+OnlyShowIn=niri;
+StartupNotify=false

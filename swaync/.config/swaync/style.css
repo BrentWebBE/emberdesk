@@ -1,0 +1,179 @@
+/* Emberdesk SwayNC: Ember Slate overrides on top of the shipped stylesheet
+ * (/etc/xdg/swaync/style.css, which swaync always loads first).
+ * Accent (red) only for: the notification stripe, critical notifications,
+ * toggles that are ON. Blur comes from niri's layer rule. */
+@import url("../emberdesk/colors.css");
+
+:root {
+    /* paper-2 #221e1e as an RGB triplet for the shipped rgba() rules */
+    --noti-bg: 34, 30, 30;
+    --noti-bg-alpha: 0.94;
+    --noti-bg-darker: @paper;
+    --noti-bg-hover: @paper-3;
+    --noti-bg-focus: @paper-3;
+    --noti-close-bg: @paper-3;
+    --noti-close-bg-hover: @rule;
+    --noti-border-color: @rule;
+    --cc-bg: alpha(@paper-2, 0.94);
+    --text-color: @ink;
+    --text-color-disabled: @muted;
+    --bg-selected: @accent;
+    --border: 1px solid @rule;
+    --border-radius: 14px;
+    --notification-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+    --notification-icon-size: 48px;
+    --notification-group-icon-size: 28px;
+    --font-size-body: 13px;
+    --font-size-summary: 14px;
+    --hover-transition: background 120ms cubic-bezier(.16, 1, .3, 1);
+    --group-collapse-transition: opacity 220ms cubic-bezier(.16, 1, .3, 1);
+    --mpris-album-art-overlay: rgba(26, 23, 23, 0.72);
+    --mpris-button-hover: alpha(@paper-3, 0.8);
+}
+
+* {
+    font-family: "Rethink Sans", "Adwaita Sans", "JetBrainsMono Nerd Font Propo";
+}
+
+/* --- popups ------------------------------------------------------------- */
+.floating-notifications {
+    padding: 8px 8px 0 0;
+}
+.notification-row .notification-background .notification {
+    border-radius: 14px;
+    border: 1px solid @rule;
+    /* The red stripe: an inset left edge in the accent. */
+    box-shadow: inset 3px 0 0 @accent, var(--notification-shadow);
+}
+.notification-row .notification-background .notification.low {
+    box-shadow: inset 3px 0 0 @rule, var(--notification-shadow);
+}
+.notification-row .notification-background .notification.critical {
+    border-color: @accent;
+    background: alpha(@accent, 0.12);
+}
+.notification-row .notification-background .notification .notification-default-action {
+    border-radius: 14px;
+}
+.notification-row .notification-background .notification .notification-default-action .notification-content .summary {
+    color: @ink;
+    font-weight: 600;
+}
+.notification-row .notification-background .notification .notification-default-action .notification-content .time {
+    color: @muted;
+}
+.notification-row .notification-background .notification .notification-default-action .notification-content .body {
+    color: @ink-2;
+}
+.notification-row .notification-background .notification .notification-action > button {
+    border-radius: 10px;
+    background: @paper-3;
+    color: @ink;
+}
+.notification-row .notification-background .notification .notification-action > button:hover {
+    background: @rule;
+}
+.close-button {
+    border-radius: 999px;
+}
+
+/* --- control centre ------------------------------------------------------- */
+.control-center {
+    border-radius: 14px;
+    border: 1px solid @rule;
+    background: var(--cc-bg);
+    padding: 6px;
+}
+.control-center .control-center-list-placeholder {
+    color: @muted;
+}
+.widget {
+    margin: 6px 8px;
+}
+.widget-title > label {
+    color: @ink;
+    font-size: 1.15rem;
+    font-weight: 600;
+}
+.widget-title > button {
+    border-radius: 10px;
+    background: @paper-3;
+    color: @ink-2;
+    padding: 4px 12px;
+    transition: background 120ms cubic-bezier(.16, 1, .3, 1);
+}
+.widget-title > button:hover {
+    background: @rule;
+    color: @ink;
+}
+
+/* Quick toggles: matte tiles, red when ON. */
+.widget-buttons-grid {
+    padding: 4px 0;
+}
+.widget-buttons-grid flowboxchild > button {
+    min-height: 44px;
+    border-radius: 10px;
+    background: @paper-3;
+    color: @ink-2;
+    font-family: "JetBrainsMono Nerd Font Propo";
+    font-size: 17px;
+    border: none;
+    transition: background 120ms cubic-bezier(.16, 1, .3, 1),
+                color 120ms cubic-bezier(.16, 1, .3, 1);
+}
+.widget-buttons-grid flowboxchild > button:hover {
+    background: @rule;
+    color: @ink;
+}
+.widget-buttons-grid flowboxchild > button.toggle:checked {
+    background: @accent;
+    color: @ink;
+}
+.widget-buttons-grid flowboxchild > button.toggle:checked:hover {
+    background: @accent-hover;
+}
+
+/* Sliders */
+.widget-volume,
+.widget-backlight {
+    padding: 4px 6px;
+    border-radius: 10px;
+    background: @paper;
+}
+.widget-volume > box > label,
+.widget-backlight > label {
+    font-family: "JetBrainsMono Nerd Font Propo";
+    font-size: 16px;
+    color: @ink-2;
+    min-width: 28px;
+}
+scale trough {
+    min-height: 6px;
+    border-radius: 999px;
+    background: @rule;
+}
+scale highlight {
+    border-radius: 999px;
+    background: @ink-2;
+}
+scale slider {
+    min-width: 14px;
+    min-height: 14px;
+    border-radius: 999px;
+    background: @ink;
+    box-shadow: none;
+}
+
+/* Media */
+.widget-mpris .widget-mpris-player {
+    border-radius: 12px;
+    padding: 10px;
+}
+.widget-mpris .widget-mpris-player .mpris-overlay .widget-mpris-title {
+    color: @ink;
+    font-weight: 600;
+}
+.widget-mpris .widget-mpris-player .mpris-overlay .widget-mpris-subtitle {
+    color: @ink-2;
+}

@@ -1,0 +1,222 @@
+/* Emberdesk Waybar. Colours: ~/.config/emberdesk/colors.css (Ember Slate).
+ * Accent (red) only for: active workspace dot, toggles that are ON. */
+@import url("../emberdesk/colors.css");
+
+* {
+    font-family: "Rethink Sans", "Adwaita Sans", "JetBrainsMono Nerd Font Propo";
+    font-size: 11pt;
+    font-weight: 500;
+    min-height: 0;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    text-shadow: none;
+}
+
+window#waybar {
+    background: transparent;
+    color: @ink;
+}
+
+/* --- pills --------------------------------------------------------------- */
+#brand,
+#window,
+#mpris,
+#time,
+#status,
+#connectivity,
+#custom-notification,
+#custom-power,
+#custom-ssh {
+    background: @paper;
+    border: 1px solid @rule;
+    border-radius: 10px;
+    margin: 0 4px;
+    padding: 0;
+}
+
+.modules-left > widget:first-child > #brand { margin-left: 0; }
+.modules-right > widget:last-child > #custom-power { margin-right: 0; }
+
+/* Window title pill disappears on empty workspaces. */
+window#waybar.empty #window {
+    background: transparent;
+    border-color: transparent;
+}
+
+/* --- modules inside pills -------------------------------------------------- */
+#custom-logo,
+#window,
+#mpris,
+#clock,
+#custom-weather,
+#privacy,
+#custom-recording,
+#custom-idle,
+#power-profiles-daemon,
+#custom-updates,
+#tray,
+#language,
+#network,
+#custom-vpn,
+#bluetooth,
+#wireplumber,
+#battery,
+#custom-notification,
+#custom-power,
+#custom-ssh {
+    color: @ink-2;
+    padding: 0 9px;
+    margin: 0;
+    border-radius: 9px;
+    transition: background-color 120ms cubic-bezier(.16, 1, .3, 1),
+                color 120ms cubic-bezier(.16, 1, .3, 1);
+}
+
+/* Icon-only modules: a touch larger, fixed width so the bar doesn't jiggle. */
+#custom-idle,
+#power-profiles-daemon,
+#custom-updates,
+#custom-recording,
+#network,
+#custom-vpn,
+#bluetooth,
+#wireplumber,
+#battery,
+#custom-notification,
+#custom-power,
+#custom-ssh {
+    font-family: "JetBrainsMono Nerd Font Propo";
+    font-size: 12.5pt;
+    min-width: 18px;
+}
+#custom-notification { padding: 0 12px; }
+#language { font-size: 9.5pt; font-weight: 600; letter-spacing: .04em; }
+
+#custom-logo:hover,
+#mpris:hover,
+#clock:hover,
+#custom-weather:hover,
+#custom-idle:hover,
+#power-profiles-daemon:hover,
+#custom-updates:hover,
+#custom-recording:hover,
+#language:hover,
+#network:hover,
+#bluetooth:hover,
+#wireplumber:hover,
+#battery:hover,
+#custom-notification:hover,
+#custom-power:hover,
+#custom-ssh:hover {
+    background: @paper-3;
+    color: @ink;
+}
+
+/* Logo (settings.conf EMBERDESK_LOGO via emberdesk-theme-sync), click = Overview. */
+#custom-logo {
+    min-width: 20px;
+    background-image: url("../emberdesk/generated/logo.svg");
+    background-size: 11px 14px;
+    background-repeat: no-repeat;
+    background-position: center;
+}
+
+/* --- workspaces: dots ------------------------------------------------------ */
+#workspaces {
+    margin: 0 4px 0 2px;
+}
+#workspaces button {
+    min-width: 8px;
+    min-height: 8px;
+    margin: 12px 3px;   /* vertical margin keeps the dot round in a 34px bar */
+    padding: 0;
+    border-radius: 999px;
+    background: @muted;
+    opacity: 0.55;
+    transition: min-width 220ms cubic-bezier(.16, 1, .3, 1),
+                background-color 120ms cubic-bezier(.16, 1, .3, 1),
+                opacity 120ms cubic-bezier(.16, 1, .3, 1);
+}
+#workspaces button label { font-size: 0; padding: 0; margin: 0; }
+#workspaces button:hover { opacity: 1; background: @ink-2; }
+#workspaces button.empty { opacity: 0.3; }
+#workspaces button.active {
+    min-width: 20px;
+    opacity: 1;
+    background: @accent;
+}
+#workspaces button.urgent { opacity: 1; background: @warning; }
+/* The drop-down terminal's parking workspace is never shown. */
+#workspaces button#niri-workspace-scratch {
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    opacity: 0;
+    background: none;
+}
+
+/* --- window title ------------------------------------------------------------ */
+#window { color: @ink-2; padding: 0 10px; }
+
+/* --- centre ------------------------------------------------------------------ */
+#mpris { color: @ink-2; padding: 0 12px; }
+#mpris.paused { color: @muted; }
+#clock { color: @ink; font-weight: 600; padding: 0 10px; }
+#custom-weather { color: @ink-2; }
+
+/* --- status ---------------------------------------------------------------- */
+#custom-idle.activated,
+#custom-notification.dnd-none,
+#custom-notification.dnd-notification,
+#custom-notification.dnd-inhibited-none,
+#custom-notification.dnd-inhibited-notification {
+    color: @accent;           /* toggle ON */
+}
+#custom-updates { color: @ink-2; }
+#custom-vpn { color: @ink-2; }
+
+#privacy { padding: 0 6px; }
+#privacy-item { color: @warning; padding: 0 2px; }
+
+#custom-recording {
+    color: @error;
+    animation: emberdesk-pulse 1.6s ease-in-out infinite alternate;
+}
+@keyframes emberdesk-pulse {
+    from { opacity: 1; }
+    to   { opacity: 0.45; }
+}
+
+#network.disconnected,
+#bluetooth.off,
+#bluetooth.disabled,
+#wireplumber.muted { color: @muted; }
+
+#battery.warning:not(.charging) { color: @warning; }
+#battery.critical:not(.charging) { color: @error; }
+#battery.charging,
+#battery.plugged { color: @ink-2; }
+
+#tray { padding: 0 6px; }
+#tray > .passive { -gtk-icon-effect: dim; }
+#tray > .needs-attention { -gtk-icon-effect: highlight; }
+#tray menu {
+    background: @paper-2;
+    border: 1px solid @rule;
+    border-radius: 10px;
+    padding: 4px;
+}
+#tray menu menuitem { padding: 4px 8px; border-radius: 6px; color: @ink; }
+#tray menu menuitem:hover { background: @paper-3; }
+
+/* --- tooltips ---------------------------------------------------------------- */
+tooltip {
+    background: @paper-2;
+    border: 1px solid @rule;
+    border-radius: 10px;
+}
+tooltip label {
+    color: @ink;
+    padding: 4px 6px;
+}

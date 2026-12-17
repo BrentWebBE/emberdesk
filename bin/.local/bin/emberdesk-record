@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-record: start/stop screen recording with gpu-screen-recorder.
+#
+# Usage: emberdesk-record            toggle
+#        emberdesk-record --stop     stop if running
+#        emberdesk-record --status   Waybar JSON (red dot while recording)
+set -uo pipefail
+
+DIR="$HOME/Videos/Recordings"
+STATE="${XDG_RUNTIME_DIR:-/tmp}/emberdesk-record.path"
+WAYBAR_SIGNAL=8
+
+running() { pgrep -f '^gpu-screen-recorder ' >/dev/null; }
+refresh_bar() { pkill -RTMIN+"$WAYBAR_SIGNAL" -x waybar 2>/dev/null || true; }
+
+stop() {
+    running || return 0
+    pkill -INT -f '^gpu-screen-recorder '
+    for _ in $(seq 50); do running || break; sleep 0.1; done
+    local file
+    file="$(cat "$STATE" 2>/dev/null || true)"
+    rm -f "$STATE"
+    refresh_bar
+    notify-send -a "Screen recording" -i media-record "Recording saved" "${file/#$HOME/\~}"
+}
+
+start() {
+    mkdir -p "$DIR"
+    local file
+    file="$DIR/Recording $(date '+%Y-%m-%d %H-%M-%S').mp4"
+    printf '%s' "$file" >"$STATE"
+    # Focused output, 60 fps, desktop audio. Runs detached from this script.
+    local output
+    output="$(niri msg --json focused-output 2>/dev/null | jq -r '.name // empty')"
+    setsid -f gpu-screen-recorder -w "${output:-screen}" -f 60 -a default_output \
+        -o "$file" >/dev/null 2>&1
+    sleep 0.3
+    refresh_bar
+    if running; then
+        notify-send -a "Screen recording" -i media-record -t 2000 "Recording started" "Super+Shift+R or click the red dot to stop"
+    else
+        rm -f "$STATE"
+        notify-send -a "Screen recording" -u critical "Recording failed" "gpu-screen-recorder could not start"
+    fi
+}
+
+case ${1:-} in
+    --status)
+        if running; then
+            jq -cn --arg icon $'\U000F044B' \
+                '{text: $icon, tooltip: "Recording — click to stop", class: "recording"}'
+        else
+            echo '{"text": ""}'
+        fi
+        ;;
+    --stop) stop ;;
+    "") if running; then stop; else start; fi ;;
+    *) echo "usage: emberdesk-record [--stop|--status]" >&2; exit 2 ;;
+esac

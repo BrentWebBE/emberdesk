@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Users
+Comment=Emberdesk settings
+Exec=sh -c "\\$HOME/.local/bin/emberdesk-settings users"
+Icon=system-users
+Keywords=users;account;password;
+Categories=Settings;
+OnlyShowIn=niri;
+StartupNotify=false

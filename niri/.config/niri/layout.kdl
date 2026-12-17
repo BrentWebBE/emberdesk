@@ -1,0 +1,57 @@
+// Layout, borders, shadows, blur, overview. Colours: niri-colors.kdl.
+layout {
+    gaps 10
+    center-focused-column "on-overflow"
+    always-center-single-column
+
+    preset-column-widths {
+        proportion 0.33333
+        proportion 0.5
+        proportion 0.66667
+    }
+    default-column-width {
+        proportion 0.5
+    }
+
+    focus-ring {
+        off
+    }
+    border {
+        on
+        width 1
+    }
+
+    // Soft, low shadow: flat and matte.
+    shadow {
+        on
+        softness 24
+        spread 2
+        offset x=0 y=6
+    }
+
+    // Workspace background (behind swaybg) comes from niri-colors.kdl.
+}
+
+// Light blur, used only by layer rules (fuzzel, swaync) in rules.kdl.
+blur {
+    passes 3
+    offset 3
+    noise 0.02
+    saturation 1.1
+}
+
+overview {
+    zoom 0.5
+    workspace-shadow {
+        softness 40
+        spread 6
+        offset x=0 y=10
+        color "#00000050"
+    }
+}
+
+hotkey-overlay {
+    skip-at-startup
+}
+
+screenshot-path "~/Pictures/Screenshots/Screenshot %Y-%m-%d %H-%M-%S.png"

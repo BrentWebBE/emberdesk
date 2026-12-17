@@ -1,0 +1,22 @@
+# "?query" in Walker. The first entry is the default.
+text_prefix = "Search the web: "
+
+[[entries]]
+default = true
+name = "DuckDuckGo"
+url = "https://duckduckgo.com/?q=%TERM%"
+
+[[entries]]
+name = "Google"
+prefix = "g "
+url = "https://www.google.com/search?q=%TERM%"
+
+[[entries]]
+name = "Arch Wiki"
+prefix = "aw "
+url = "https://wiki.archlinux.org/index.php?search=%TERM%"
+
+[[entries]]
+name = "AUR"
+prefix = "aur "
+url = "https://aur.archlinux.org/packages?K=%TERM%"

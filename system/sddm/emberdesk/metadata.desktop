@@ -1,0 +1,13 @@
+[SddmGreeterTheme]
+Name=Emberdesk
+Description=Emberdesk login screen (Ember Slate)
+Author=BrentWeb
+License=GPL-3.0-or-later
+Type=sddm-theme
+Version=1.0
+Website=https://brentweb.be
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=emberdesk
+Theme-API=2.0
+QtVersion=6
