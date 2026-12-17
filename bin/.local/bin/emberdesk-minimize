@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# emberdesk-minimize: minimize / restore windows. niri has no minimize (it ignores
+# the title-bar button), so a minimized window is parked on a workspace named
+# "scratch" that sits after all real workspaces (Super+1…9 stay correct;
+# Waybar hides it). The drop-down terminal uses the same parking spot.
+#
+#   emberdesk-minimize               minimize the focused window
+#   emberdesk-minimize ID            minimize window ID
+#   emberdesk-minimize --restore ID  bring window ID to the focused workspace
+#   emberdesk-minimize --is-parked ID  exit 0 when ID is minimized
+set -euo pipefail
+SCRATCH=scratch
+
+ws_json() { niri msg --json workspaces; }
+scratch_id() { ws_json | jq -r --arg s "$SCRATCH" '.[] | select(.name == $s) | .id' | head -1; }
+
+park() {
+    local id=$1 win win_ws output ws last count
+    win="$(niri msg --json windows | jq -c --argjson i "$id" '.[] | select(.id == $i)')"
+    [[ -n $win ]] || exit 1
+    win_ws="$(jq -r .workspace_id <<<"$win")"
+    ws="$(ws_json)"
+    output="$(jq -r --argjson w "$win_ws" '.[] | select(.id == $w) | .output' <<<"$ws")"
+    if ! jq -e --arg s "$SCRATCH" 'any(.[]; .name == $s)' <<<"$ws" >/dev/null; then
+        # Name niri's trailing empty workspace on this output.
+        last="$(jq -r --arg o "$output" '[.[] | select(.output == $o)] | max_by(.idx) | .idx' <<<"$ws")"
+        niri msg action set-workspace-name --workspace "$last" "$SCRATCH"
+    fi
+    niri msg action move-window-to-workspace --window-id "$id" --focus false "$SCRATCH"
+    # Keep it behind every real workspace (niri adds a new empty one after it).
+    ws="$(ws_json)"
+    output="$(jq -r --arg s "$SCRATCH" '.[] | select(.name == $s) | .output' <<<"$ws")"
+    count="$(jq -r --arg o "$output" '[.[] | select(.output == $o)] | length' <<<"$ws")"
+    niri msg action move-workspace-to-index --reference "$SCRATCH" "$((count - 1))" 2>/dev/null || true
+}
+
+restore() {
+    local id=$1 cur sid left
+    cur="$(ws_json | jq -r '.[] | select(.is_focused) | .idx')"
+    niri msg action move-window-to-workspace --window-id "$id" --focus false "$cur"
+    niri msg action focus-window --id "$id"
+    sid="$(scratch_id)"
+    if [[ -n $sid ]]; then
+        left="$(niri msg --json windows | jq --argjson s "$sid" '[.[] | select(.workspace_id == $s)] | length')"
+        # Empty now: drop the name so niri removes the workspace.
+        ((left == 0)) && niri msg action unset-workspace-name "$SCRATCH"
+    fi
+    return 0
+}
+
+is_parked() {
+    local sid
+    sid="$(scratch_id)"
+    [[ -n $sid ]] || return 1
+    niri msg --json windows | jq -e --argjson i "$1" --argjson s "$sid" \
+        'any(.[]; .id == $i and .workspace_id == $s)' >/dev/null
+}
+
+case ${1:-} in
+    --restore) restore "${2:?window id}" ;;
+    --is-parked) is_parked "${2:?window id}" ;;
+    "")
+        id="$(niri msg --json focused-window | jq -r '.id // empty')"
+        [[ -n $id ]] && park "$id"
+        ;;
+    *) park "$1" ;;
+esac

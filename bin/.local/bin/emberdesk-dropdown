@@ -2,14 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # emberdesk-dropdown: toggle the drop-down Ghostty (app-id emberdesk.dropdown).
 #
-# niri has no scratchpads. Hiding moves the window to a workspace named
-# "scratch" that sits after all real workspaces (so Super+1…9 stay
-# correct); showing brings it to the focused workspace and drops the name,
-# so niri removes the then-empty workspace. Waybar hides "scratch".
+# niri has no scratchpads. Hiding parks the window on the "scratch"
+# workspace, like a minimized window (emberdesk-minimize); showing brings it to
+# the focused workspace.
 set -euo pipefail
 
 APP_ID=emberdesk.dropdown
-SCRATCH=scratch
 
 win="$(niri msg --json windows | jq -c --arg a "$APP_ID" '[.[] | select(.app_id == $a)][0] // empty')"
 
@@ -19,29 +17,10 @@ fi
 
 id="$(jq -r .id <<<"$win")"
 focused="$(jq -r .is_focused <<<"$win")"
-ws="$(niri msg --json workspaces)"
-
 if [[ $focused == true ]]; then
-    # Hide: park it on the scratch workspace at the end of its output.
-    win_ws="$(jq -r .workspace_id <<<"$win")"
-    output="$(jq -r --argjson w "$win_ws" '.[] | select(.id == $w) | .output' <<<"$ws")"
-    if ! jq -e --arg s "$SCRATCH" 'any(.[]; .name == $s)' <<<"$ws" >/dev/null; then
-        # Name niri's trailing empty workspace on this output.
-        last="$(jq -r --arg o "$output" '[.[] | select(.output == $o)] | max_by(.idx) | .idx' <<<"$ws")"
-        niri msg action set-workspace-name --workspace "$last" "$SCRATCH"
-    fi
-    niri msg action move-window-to-workspace --window-id "$id" --focus false "$SCRATCH"
-    # Keep it behind every real workspace (the new trailing empty one is
-    # created after it by niri).
-    ws="$(niri msg --json workspaces)"
-    count="$(jq -r --arg o "$output" '[.[] | select(.output == $o)] | length' <<<"$ws")"
-    niri msg action move-workspace-to-index --reference "$SCRATCH" "$((count - 1))" 2>/dev/null || true
+    # Hide: park it with the minimized windows (see emberdesk-minimize).
+    exec ~/.local/bin/emberdesk-minimize "$id"
 else
     # Show: bring it to the focused workspace and focus it.
-    cur="$(jq -r '.[] | select(.is_focused) | .idx' <<<"$ws")"
-    niri msg action move-window-to-workspace --window-id "$id" --focus false "$cur"
-    niri msg action focus-window --id "$id"
-    if jq -e --arg s "$SCRATCH" 'any(.[]; .name == $s)' <<<"$ws" >/dev/null; then
-        niri msg action unset-workspace-name "$SCRATCH"
-    fi
+    exec ~/.local/bin/emberdesk-minimize --restore "$id"
 fi

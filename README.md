@@ -16,6 +16,15 @@ NVIDIA dGPU, OLED touchscreen). A few files are specific to that hardware; see
 
 License: **GPL-3.0-or-later** (`LICENSE`). Third-party notices: `CREDITS.md`.
 
+## Screenshots
+
+![Windows: Ghostty and COSMIC Text Editor, bar and dock](docs/screenshots/windows.png)
+
+| | |
+|---|---|
+| ![Desktop with icons and widgets](docs/screenshots/desktop.png) | ![Overview](docs/screenshots/overview.png) |
+| ![Power panel under the bar](docs/screenshots/panel-power.png) | ![Launcher](docs/screenshots/launcher.png) |
+
 ## Install
 
 ```sh
@@ -151,6 +160,7 @@ same physical position also works (right column).
 | Narrower / wider | Super+− / Super+= | |
 | Maximize column / fullscreen | Super+F / Super+Shift+F | |
 | Center column | Super+C | |
+| Minimize window (restore from the dock) | Super+M | |
 | Toggle floating / focus floating ↔ tiled | Super+Shift+Space / Super+Alt+Tab | |
 | Consume / expel window into column | Super+[ / Super+] | Super+^ / Super+$ |
 | Close window | Super+Q | |

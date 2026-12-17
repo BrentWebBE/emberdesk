@@ -115,6 +115,7 @@ window.emberdesk-dock * { font-family: "Rethink Sans"; font-size: 11pt; }
     transition: all 220ms cubic-bezier(.16, 1, .3, 1);
 }
 .dock-dot.running { background: @muted; }
+.dock-dot.minimized { background: transparent; box-shadow: inset 0 0 0 1px @muted; }
 .dock-dot.focused { background: @accent; min-width: 14px; }
 .dock-sep { background: @rule; min-width: 1px; margin: 10px 5px 12px 5px; }
 tooltip {
@@ -134,6 +135,10 @@ def niri_action(*args):
         ["niri", "msg", "action", *map(str, args)],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
+
+
+def spawn_bg(argv):
+    subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def add_to_desktop(app):
@@ -306,6 +311,11 @@ class Niri:
                 return ws
         return None
 
+    def is_parked(self, window):
+        """Minimized by emberdesk-minimize (parked on the "scratch" workspace)."""
+        ws = self.workspaces.get(window.get("workspace_id"))
+        return bool(ws and ws.get("name") == "scratch")
+
     def windows_on(self, workspace_id):
         return [w for w in self.windows.values() if w.get("workspace_id") == workspace_id]
 
@@ -436,6 +446,8 @@ class Dock:
         dot.add_css_class("dock-dot")
         if item.windows:
             dot.add_css_class("running")
+            if all(self.shell.niri.is_parked(w) for w in item.windows):
+                dot.add_css_class("minimized")
         if focused:
             dot.add_css_class("focused")
         column.append(dot)
@@ -485,7 +497,9 @@ class Dock:
                 title = (w.get("title") or item.name).strip()
                 if len(title) > 48:
                     title = title[:47] + "…"
-                add(wins, title, f"win{i}", lambda wid=w["id"]: niri_action("focus-window", "--id", wid))
+                if self.shell.niri.is_parked(w):
+                    title += "  (minimized)"
+                add(wins, title, f"win{i}", lambda win=w: self.shell.focus_or_restore(win))
             menu.append_section(None, wins)
         main = Gio.Menu()
         if item.app:
@@ -495,6 +509,11 @@ class Dock:
                 add(main, "Remove from dock", "unpin", lambda: self.shell.set_pinned(item.key, False))
             else:
                 add(main, "Keep in dock", "pin", lambda: self.shell.set_pinned(item.key, True))
+        visible = [w for w in item.windows if not self.shell.niri.is_parked(w)]
+        if visible:
+            label = "Minimize" if len(visible) == 1 else f"Minimize all {len(visible)} windows"
+            add(main, label, "minimize", lambda: [spawn_bg([os.path.expanduser("~/.local/bin/emberdesk-minimize"),
+                                                            str(w["id"])]) for w in visible])
         if item.windows:
             label = "Close" if len(item.windows) == 1 else f"Close all {len(item.windows)} windows"
             add(main, label, "close", lambda: [niri_action("close-window", "--id", w["id"]) for w in item.windows])
@@ -736,7 +755,8 @@ class Shell:
         for i in items:
             if i.key in self.launching and len(i.windows) > self.launching[i.key]:
                 del self.launching[i.key]
-        signature = ([(i.key, len(i.windows) > 0) for i in items] + [focused_key]
+        signature = ([(i.key, len(i.windows) > 0,
+                       all(self.niri.is_parked(w) for w in i.windows)) for i in items] + [focused_key]
                      + sorted(self.launching))
         for dock in self.docks.values():
             if getattr(dock, "_signature", None) != signature:
@@ -760,7 +780,13 @@ class Shell:
             target = ids[-1]
         else:
             target = ids[0]
-        niri_action("focus-window", "--id", target)
+        self.focus_or_restore(next(w for w in wins if w["id"] == target))
+
+    def focus_or_restore(self, window):
+        if self.niri.is_parked(window):
+            spawn_bg([os.path.expanduser("~/.local/bin/emberdesk-minimize"), "--restore", str(window["id"])])
+        else:
+            niri_action("focus-window", "--id", window["id"])
 
     def launch(self, item):
         if not item.app:

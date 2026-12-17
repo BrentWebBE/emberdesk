@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="2880" height="1800" viewBox="0 0 2880 1800">
-  <!-- Emberdesk default wallpaper: Ember Slate gradient with a faint cursor-B monogram. -->
+  <!-- Emberdesk default wallpaper: Ember Slate gradient with a faint Emberdesk mark. -->
   <defs>
     <radialGradient id="base" cx="0.32" cy="0.28" r="1.05">
       <stop offset="0" stop-color="#2a2424"/>
@@ -18,11 +18,11 @@
   </defs>
   <rect width="2880" height="1800" fill="url(#base)"/>
   <rect width="2880" height="1800" fill="url(#ember)"/>
-  <!-- Monogram, 100-unit icon grid scaled x14, anchored bottom-right. -->
-  <g transform="translate(1600 432) scale(14)" opacity="0.035">
-    <rect x="26" y="18" width="10" height="64" fill="#f2eded"/>
-    <path d="M42 22 H58 C70 22 70 48 58 48 H42 M42 48 H60 C74 48 74 78 60 78 H42"
-          fill="none" stroke="#f2eded" stroke-width="8" stroke-miterlimit="1.5"/>
+  <!-- Emberdesk mark, very faint (sun over the horizon). -->
+  <g transform="translate(1720 520) scale(14)" opacity="0.04" fill="none" stroke="#f2eded">
+    <circle cx="32" cy="32" r="26" stroke-width="5"/>
+    <path d="M20 41 A12 12 0 0 1 44 41 Z" fill="#f2eded" stroke="none"/>
+    <path d="M12 45 H52" stroke-width="5" stroke-linecap="round"/>
   </g>
   <rect width="2880" height="1800" filter="url(#grain)"/>
 </svg>

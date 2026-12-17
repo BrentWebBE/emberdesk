@@ -76,6 +76,7 @@ binds {
     Mod+Alt+Down  hotkey-overlay-title="Default size, centred" { spawn-sh "~/.local/bin/emberdesk-snap center"; }
     Mod+Shift+F hotkey-overlay-title="Fullscreen" { fullscreen-window; }
     Mod+C hotkey-overlay-title="Center window" { center-window; }
+    Mod+M hotkey-overlay-title="Minimize window (restore from the dock)" { spawn-sh "~/.local/bin/emberdesk-minimize"; }
     Mod+Shift+Space hotkey-overlay-title="Tile / float window" { toggle-window-floating; }
     Mod+Alt+Tab hotkey-overlay-title="Focus floating ↔ tiled" { switch-focus-between-floating-and-tiling; }
     Mod+Alt+Space hotkey-overlay-title="Keyboard layout: BE ↔ US" { switch-layout "next"; }
